@@ -1,0 +1,109 @@
+<?xml version="1.0"?>
+<!--
+  公共参数与惯性计算公式
+  说明：所有尺寸均为 SI 单位（米 / 千克）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="fishbot_common">
+
+  <!-- ==================== 底盘参数 ==================== -->
+  <xacro:property name="base_radius" value="0.10"/>
+  <xacro:property name="base_height" value="0.06"/>
+  <xacro:property name="base_mass" value="1.0"/>
+  <!-- base_link 中心离地高度：轮子半径 + 底盘离地间隙 -->
+  <xacro:property name="base_z" value="0.09"/>
+
+  <!-- ==================== 驱动轮参数 ==================== -->
+  <xacro:property name="wheel_radius" value="0.0325"/>
+  <xacro:property name="wheel_width" value="0.02"/>
+  <xacro:property name="wheel_mass" value="0.05"/>
+  <xacro:property name="wheel_x" value="0.0"/>
+  <xacro:property name="wheel_y" value="0.11"/>
+  <xacro:property name="wheel_separation" value="${wheel_y * 2}"/>
+  <xacro:property name="wheel_diameter" value="${wheel_radius * 2}"/>
+
+  <!-- ==================== 支撑轮（虚拟部件） ==================== -->
+  <xacro:property name="caster_radius" value="0.02"/>
+  <xacro:property name="caster_mass" value="0.01"/>
+  <!-- 后支撑轮 -->
+  <xacro:property name="caster_x" value="-0.09"/>
+  <!-- 前支撑轮：只有后轮时，倒车加速会让车身低头、前缘直接啃地（实测 38°）。
+       前后各一个支撑球，把俯仰两个方向都卡住。 -->
+  <xacro:property name="front_caster_x" value="0.09"/>
+
+  <!-- ==================== 传感器参数 ==================== -->
+  <xacro:property name="laser_radius" value="0.02"/>
+  <xacro:property name="laser_height" value="0.04"/>
+  <xacro:property name="laser_mass" value="0.05"/>
+  <!-- 雷达安装垫高：把扫描平面抬到离地约 0.17m。
+       原 0.14m 时，车身俯仰 1° 射线就会在 8m 处打到地面，平地上出现黑点；
+       抬到 0.17m 后 1° 俯仰的落地点推到 9.7m，超出行程不再扫地；
+       同时与相机顶面（0.12m）拉开 5cm 余量，消除自击风险。 -->
+  <xacro:property name="laser_mount_gap" value="0.03"/>
+  <!-- 雷达中心相对 base_link：底盘上表面 + 雷达半高 + 垫高 -->
+  <xacro:property name="laser_z" value="${base_height / 2 + laser_height / 2 + laser_mount_gap}"/>
+
+  <!-- 注：曾试过给底盘加一圈"防爬保险杠"（半径 0.135m 的额外碰撞圆柱）。
+       实测反而引入两个问题：低头时保险杠前缘啃地把车顶成 12.9° 固定后仰；
+       硬碰撞时接触求解发散。防翻改由"低力矩 + 前后双支撑轮 + 重心后移"实现，
+       不需要额外碰撞体。 -->
+
+  <xacro:property name="imu_size_x" value="0.02"/>
+  <xacro:property name="imu_size_y" value="0.02"/>
+  <xacro:property name="imu_size_z" value="0.005"/>
+  <xacro:property name="imu_mass" value="0.01"/>
+
+  <xacro:property name="camera_size_x" value="0.02"/>
+  <xacro:property name="camera_size_y" value="0.03"/>
+  <xacro:property name="camera_size_z" value="0.02"/>
+  <xacro:property name="camera_mass" value="0.02"/>
+  <xacro:property name="camera_x" value="${base_radius - 0.005}"/>
+  <xacro:property name="camera_z" value="0.02"/>
+
+  <!-- ==================== 颜色 ==================== -->
+  <xacro:property name="color_body" value="0.20 0.60 0.86 1.0"/>
+  <xacro:property name="color_wheel" value="0.10 0.10 0.10 1.0"/>
+  <xacro:property name="color_sensor" value="0.30 0.30 0.30 1.0"/>
+
+  <!-- ==================== 惯性矩阵计算公式 ==================== -->
+  <!-- 圆柱，绕 z 轴旋转；origin_x/origin_z 用于微调重心，提升行驶稳定性 -->
+  <xacro:macro name="inertia_cylinder_z" params="m r h origin_x:=0 origin_z:=0">
+    <inertial>
+      <origin xyz="${origin_x} 0 ${origin_z}" rpy="0 0 0"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m * (3 * r * r + h * h) / 12}" ixy="0" ixz="0"
+               iyy="${m * (3 * r * r + h * h) / 12}" iyz="0"
+               izz="${0.5 * m * r * r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- 圆柱，绕 y 轴旋转（车轮） -->
+  <xacro:macro name="inertia_cylinder_y" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m * (3 * r * r + h * h) / 12}" ixy="0" ixz="0"
+               iyy="${0.5 * m * r * r}" iyz="0"
+               izz="${m * (3 * r * r + h * h) / 12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- 长方体 -->
+  <xacro:macro name="inertia_box" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m * (y * y + z * z) / 12}" ixy="0" ixz="0"
+               iyy="${m * (x * x + z * z) / 12}" iyz="0"
+               izz="${m * (x * x + y * y) / 12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- 实心球 -->
+  <xacro:macro name="inertia_sphere" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${0.4 * m * r * r}" ixy="0" ixz="0"
+               iyy="${0.4 * m * r * r}" iyz="0"
+               izz="${0.4 * m * r * r}"/>
+    </inertial>
+  </xacro:macro>
+
+</robot>

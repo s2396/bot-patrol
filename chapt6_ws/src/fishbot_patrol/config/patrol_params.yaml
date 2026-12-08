@@ -1,0 +1,36 @@
+# 巡检系统节点参数
+patrol_node:
+  ros__parameters:
+    # 导航点配置文件，留空则使用本包 config/patrol_points.yaml
+    patrol_points_file: ""
+    # 相机节点发布的图像话题
+    image_topic: /camera_sensor/image_raw
+    # 巡检图像保存目录（放在项目根目录下，方便直接查看）
+    image_save_dir: /home/sxq/chapt6/patrol_images
+    # 语音播报服务名
+    speech_service: /speech_text
+    enable_speech: true
+    use_sim_time: true
+    # 单个巡检点导航失败后的重试次数
+    max_retries: 2
+    # 等待定位（map -> base_footprint）的超时时间（秒）
+    localization_timeout: 30.0
+    # 是否由巡检节点直接发布初始位姿（无 RViz 手动定位时使用）
+    set_initial_pose: false
+    initial_pose_x: 0.0
+    initial_pose_y: 0.0
+    initial_pose_yaw: 0.0
+
+speech_text_server:
+  ros__parameters:
+    service_name: /speech_text
+    # auto：自动选择 espeak-ng / espeak / spd-say
+    engine: auto
+    # auto：按文本内容自动选（含汉字用 cmn 普通话，否则 en）
+    language: auto
+    # espeak 语速（词/分钟），中文建议 160 左右
+    rate: 160
+    # true：阻塞直到播报结束再返回响应
+    wait: true
+    timeout: 30.0
+    use_sim_time: true

@@ -1,0 +1,96 @@
+<?xml version="1.0"?>
+<!--
+  6.2.4 创建机器人及传感器部件
+  激光雷达 / IMU / 深度相机（含相机光学坐标系）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="fishbot_sensors">
+  <xacro:include filename="fishbot_common.xacro"/>
+
+  <!-- ========== 激光雷达 ========== -->
+  <link name="laser_link">
+    <xacro:inertia_cylinder_z m="${laser_mass}" r="${laser_radius}" h="${laser_height}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${laser_radius}" length="${laser_height}"/>
+      </geometry>
+      <material name="sensor_gray">
+        <color rgba="${color_sensor}"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${laser_radius}" length="${laser_height}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+    <origin xyz="0 0 ${laser_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ========== IMU（虚拟部件，装在底盘内部） ========== -->
+  <link name="imu_link">
+    <xacro:inertia_box m="${imu_mass}" x="${imu_size_x}" y="${imu_size_y}" z="${imu_size_z}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${imu_size_x} ${imu_size_y} ${imu_size_z}"/>
+      </geometry>
+      <material name="sensor_gray">
+        <color rgba="${color_sensor}"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${imu_size_x} ${imu_size_y} ${imu_size_z}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ========== 相机 ========== -->
+  <link name="camera_link">
+    <xacro:inertia_box m="${camera_mass}" x="${camera_size_x}" y="${camera_size_y}" z="${camera_size_z}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${camera_size_x} ${camera_size_y} ${camera_size_z}"/>
+      </geometry>
+      <material name="sensor_gray">
+        <color rgba="${color_sensor}"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${camera_size_x} ${camera_size_y} ${camera_size_z}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="${camera_x} 0 ${camera_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- 相机光学坐标系：z 轴朝前，符合 REP-103 图像惯例 -->
+  <link name="camera_optical_frame"/>
+
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+  </joint>
+
+</robot>

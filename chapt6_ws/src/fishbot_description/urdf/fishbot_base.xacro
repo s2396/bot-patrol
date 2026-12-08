@@ -1,0 +1,127 @@
+<?xml version="1.0"?>
+<!--
+  6.2.4-6.2.6 / 6.3.1 / 6.3.2
+  机器人本体：虚拟部件 base_footprint + 底盘 + 两个驱动轮 + 支撑轮
+  每个 link 均带 visual / collision / inertial 三件套
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="fishbot_base">
+  <xacro:include filename="fishbot_common.xacro"/>
+
+  <!-- ========== 虚拟部件：贴地的 base_footprint ========== -->
+  <!-- 只做坐标原点，简化 Rviz/Gazebo 中机器人与地面的对齐 -->
+  <link name="base_footprint"/>
+
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${base_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ========== 底盘 ========== -->
+  <link name="base_link">
+    <!-- 重心后移：轮子在 x=0、支撑轮在 x=-0.09，重心放 -0.045 才能让支撑轮吃到
+           约一半车重。原来 -0.01 时支撑轮只承重 11%，稍有驱动反力矩就离地，
+           车身随即后仰（实测 12.9°），地图直接从这儿开始烂。 -->
+    <xacro:inertia_cylinder_z m="${base_mass}" r="${base_radius}" h="${base_height}"
+                              origin_x="-0.045" origin_z="${-base_height / 2.5}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${base_radius}" length="${base_height}"/>
+      </geometry>
+      <material name="body_blue">
+        <color rgba="${color_body}"/>
+      </material>
+    </visual>
+    <!-- 碰撞体比视觉略小，避免底盘边缘在地面充当支点导致车身倾斜 -->
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${base_radius - 0.005}" length="${base_height - 0.01}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- ========== 驱动轮宏 ========== -->
+  <xacro:macro name="wheel" params="prefix reflect">
+    <link name="${prefix}_wheel_link">
+      <xacro:inertia_cylinder_y m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+      <visual>
+        <!-- 圆柱默认轴为 z，绕 x 转 90° 变成绕 y 轴（车轮方向） -->
+        <origin xyz="0 0 0" rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_black">
+          <color rgba="${color_wheel}"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 轮心相对 base_link: 轮心落地高度 - base_link 高度 -->
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel_link"/>
+      <origin xyz="${wheel_x} ${reflect * wheel_y} ${wheel_radius - base_z}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="10.0" velocity="20.0"/>
+      <!-- 阻尼取 0.02：原来 0.1 会吃掉大部分驱动力矩，
+           低力矩防抬头时车就走不动；降低阻尼后小力矩也能跑到 0.25m/s -->
+      <dynamics damping="0.02" friction="0.0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel prefix="left" reflect="1"/>
+  <xacro:wheel prefix="right" reflect="-1"/>
+
+  <!-- ========== 支撑轮（万向球） ========== -->
+  <!-- 支撑球是 fixed 关节：不参与传动，只提供竖直支撑。
+       它和地面之间的切向力全部来自 contact 摩擦，所以真正的"滑动摩擦源"
+       在 fishbot_gazebo.xacro 里——两个球的 mu 都已经置 0，等价于一个
+       能自由滚动的万向球，ODE 不会再在粘-滑之间来回切。
+       （试过把这里改成绕 y 轴的 continuous 关节，但本机这套
+        gazebo_ros_diff_drive 在多出 revolute 关节后 odom twist 直接变 NaN、
+        驱动轮收不到任何速度，整个底盘开不动，A/B 对照可复现。） -->
+  <xacro:macro name="caster" params="prefix x">
+    <link name="${prefix}caster_link">
+      <xacro:inertia_sphere m="${caster_mass}" r="${caster_radius}"/>
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+        <material name="sensor_gray">
+          <color rgba="${color_sensor}"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 轮心相对 base_link：球心落地高度 - base_link 高度 -->
+    <joint name="${prefix}caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${prefix}caster_link"/>
+      <origin xyz="${x} 0 ${caster_radius - base_z}" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 后支撑轮 -->
+  <xacro:caster prefix="" x="${caster_x}"/>
+
+  <!-- ========== 前支撑轮（防低头） ========== -->
+  <!-- 驱动轮在车身中部，只有后支撑轮时倒车/刹车会让车头扎向地面；
+       前支撑轮与地面零间隙，一旦低头立刻顶住，俯仰被限制在 1° 以内。 -->
+  <xacro:caster prefix="front_" x="${front_caster_x}"/>
+
+</robot>

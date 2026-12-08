@@ -1,0 +1,7 @@
+# 7.5.3 语音播报服务：把一段文本交给语音播放服务节点朗读
+string text
+---
+# 是否成功完成播报
+bool success
+# 失败原因或执行结果说明
+string message

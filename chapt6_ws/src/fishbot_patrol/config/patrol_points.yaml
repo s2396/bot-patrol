@@ -1,0 +1,35 @@
+# 巡检系统的导航点配置文件（Param 输入），由 record_points.py 更新
+# 坐标系 map，单位：米 / 弧度；可用 RViz 的 2D Goal Pose 点击追加巡检点
+loop: false
+wait_time: 2.0
+patrol_points:
+- name: P1
+  x: 3.1
+  y: -0.63
+  yaw: 2.56
+  speech: 已到达P1，巡检正常
+- name: P2
+  x: 3.15
+  y: 1.02
+  yaw: -0.16
+  speech: 已到达P2，巡检正常
+- name: P3
+  x: -2.07
+  y: 2.39
+  yaw: -1.23
+  speech: 已到达P3，巡检正常
+- name: P4
+  x: 2.26
+  y: -2.26
+  yaw: 2.5
+  speech: 已到达P4，巡检正常
+- name: P5
+  x: 0.91
+  y: 0.3
+  yaw: 1.66
+  speech: 已到达P5，巡检正常
+- name: P6
+  x: 0.12
+  y: 0.09
+  yaw: -0.18
+  speech: 已到达终点，巡检结束

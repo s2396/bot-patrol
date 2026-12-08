@@ -1,0 +1,31 @@
+# 7.5.2 巡检控制节点的导航点配置文件（Param 输入）
+#
+# 坐标系与地图 fishbot_map.yaml 一致（map 坐标系），单位：米 / 弧度。
+# 修改后重启巡检节点即可生效，无需重新编译。
+loop: false        # true：走完一轮后从头循环巡检
+wait_time: 2.0     # 每个巡检点到站后的停留时间（秒），可被单点 wait_time 覆盖
+
+patrol_points:
+  - name: A点
+    x: -1.30
+    y: -1.30
+    yaw: 0.0
+    speech: "已到达A点，巡检正常"
+
+  - name: B点
+    x: -1.30
+    y: 1.30
+    yaw: 1.57
+    speech: "已到达B点，巡检正常"
+
+  - name: C点
+    x: 1.30
+    y: 1.30
+    yaw: 3.14
+    speech: "已到达C点，巡检正常"
+
+  - name: D点
+    x: 1.30
+    y: -1.30
+    yaw: -1.57
+    speech: "已到达D点，巡检正常"

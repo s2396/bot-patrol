@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+  fishbot 机器人总装配文件
+  6.2.3 使用 Xacro 简化 URDF：把重复结构抽成宏，把尺寸抽成参数
+  使用：xacro fishbot.urdf.xacro > fishbot.urdf
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="fishbot">
+
+  <!-- 1. 本体与执行器 -->
+  <xacro:include filename="fishbot_base.xacro"/>
+
+  <!-- 2. 传感器 -->
+  <xacro:include filename="fishbot_sensors.xacro"/>
+
+  <!-- 3. Gazebo 扩展（仿真插件） -->
+  <xacro:include filename="fishbot_gazebo.xacro"/>
+
+</robot>
