@@ -12,6 +12,7 @@ const DARK = {
   text: '#e8eef6',
   stroke: '#05070b',
   goal: '#4f8cff',
+  plan: '#00e5ff',
 };
 
 const LIGHT = {
@@ -23,6 +24,7 @@ const LIGHT = {
   text: '#16202e',
   stroke: '#ffffff',
   goal: '#2563eb',
+  plan: '#0e7490',
 };
 
 export default {
@@ -31,6 +33,10 @@ export default {
     tool: { type: String, default: 'pan' },
     interactive: { type: Boolean, default: true },
     showRoute: { type: Boolean, default: true },
+    // 叠加全局代价地图（与静态地图同尺寸的透明 PNG）
+    showCost: { type: Boolean, default: false },
+    // 叠加 Nav2 发布的全局规划路线（导航中会随重规划实时更新）
+    showPlan: { type: Boolean, default: true },
     // 正在编辑的临时位姿 {x, y, yaw}，用半透明箭头预览
     draft: { type: Object, default: null },
   },
@@ -40,6 +46,8 @@ export default {
     const canvas = ref(null);
     const hover = ref(null);
     let image = null;
+    let costImage = null;
+    let costSeq = 0;
     let observer = null;
     let userMoved = false;
     let dragging = false;
@@ -126,6 +134,14 @@ export default {
       ctx.fillStyle = colors.tint;
       ctx.fillRect(0, 0, meta.width, meta.height);
 
+      // 全局代价地图叠加层（PNG 已按静态地图像素网格对齐）
+      if (props.showCost && costImage) {
+        ctx.save();
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(costImage, 0, 0, meta.width, meta.height);
+        ctx.restore();
+      }
+
       // 线宽按屏幕像素换算，避免缩放后变粗
       const k = 1 / view.scale;
 
@@ -176,6 +192,28 @@ export default {
             ctx.globalAlpha = 1;
           }
         });
+      }
+
+      // Nav2 的全局规划路线：导航中随重规划不断更新
+      if (props.showPlan) {
+        const plan = robot.value && robot.value.plan;
+        const points = plan && Array.isArray(plan.points) ? plan.points : null;
+        if (points && points.length > 1) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = colors.plan;
+          ctx.globalAlpha = 0.9;
+          ctx.lineWidth = 2.2 * k;
+          points.forEach((point, index) => {
+            const [px, py] = mapToPixel(Number(point[0]), Number(point[1]));
+            if (index === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       const nav = (robot.value && robot.value.nav) || {};
@@ -302,6 +340,45 @@ export default {
       img.onload = () => applyImage(img);
       img.onerror = () => { image = null; paint(); };
       img.src = `/api/v1/map/image?v=${meta.version || Date.now()}`;
+    }
+
+    // ---------- 代价地图叠加层 ----------
+    function currentCostSeq() {
+      const info = robot.value && robot.value.costmap;
+      return info && info.seq ? info.seq : 0;
+    }
+
+    function clearCost() {
+      costImage = null;
+      costSeq = 0;
+    }
+
+    function loadCostImage() {
+      const meta = mapMeta.value;
+      if (!props.showCost || !meta || !meta.loaded) {
+        paint();
+        return;
+      }
+      const seq = currentCostSeq();
+      if (!seq) {
+        clearCost();
+        paint();
+        return;
+      }
+      if (seq === costSeq && costImage) return;
+      const img = new Image();
+      img.onload = () => {
+        // 加载期间代价地图又更新了，直接丢弃这张
+        if (seq !== currentCostSeq()) return;
+        costImage = img;
+        costSeq = seq;
+        paint();
+      };
+      img.onerror = () => {
+        clearCost();
+        paint();
+      };
+      img.src = `/api/v1/costmap/image?v=${seq}`;
     }
 
     function toMap(event) {
@@ -488,6 +565,7 @@ export default {
       if (hasMap.value) {
         loadImage(mapMeta.value);
       }
+      if (props.showCost) loadCostImage();
     });
 
     onUnmounted(() => {
@@ -501,6 +579,7 @@ export default {
 
     watch(() => (mapMeta.value && mapMeta.value.version), (version, old) => {
       if (!version || version === old) return;
+      clearCost();
       if (!mapMeta.value.loaded) {
         image = null;
         paint();
@@ -513,9 +592,34 @@ export default {
         probe.onload = () => applyImage(probe);
         probe.src = `/api/v1/map/image?v=${version}`;
       }
+      if (props.showCost) loadCostImage();
     });
 
-    watch(() => state.status, paint);
+    watch(() => (robot.value.costmap && robot.value.costmap.seq) || 0, (seq, old) => {
+      if (seq === old) return;
+      if (!props.showCost) return;
+      if (!seq) {
+        clearCost();
+        paint();
+        return;
+      }
+      loadCostImage();
+    });
+
+    watch(() => props.showCost, (on) => {
+      if (on) {
+        loadCostImage();
+      } else {
+        clearCost();
+        paint();
+      }
+    });
+
+    watch(() => state.status, () => {
+      // 页面切回来/首帧时状态里可能才刚有代价地图数据，缺图就补一次
+      if (props.showCost && !costImage && currentCostSeq()) loadCostImage();
+      paint();
+    });
     watch(() => state.route, paint, { deep: true });
     watch(() => state.theme, paint);
     watch(() => props.draft, paint, { deep: true });

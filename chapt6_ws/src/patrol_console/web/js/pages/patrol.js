@@ -2,7 +2,7 @@
 const { ref, computed, watch, onMounted } = Vue;
 
 import {
-  state, robot, patrol, mapMeta, setPage,
+  state, robot, patrol, mapMeta, setPage, setLayer,
   refreshRoutes, selectRoute, createRoute, patchRoute, deleteRoute,
   addPoint, deletePoint, updatePoint, startPatrol, stopPatrol, skipPatrol,
   cancelGoal, refreshImages, speak,
@@ -190,7 +190,7 @@ export default {
     return {
       state, robot, patrol, mapMeta, route, running, total, percent, latestShots,
       loop, waitTime, onFailure, newName, showNew, speech, editing, tools,
-      draft, draftYawDeg, draftPreview, speechReady, routeBuiltin,
+      draft, draftYawDeg, draftPreview, speechReady, routeBuiltin, setLayer,
       fmt, clock, modeText,
       pick, applySettings, submitNew, removeRoute, removePoint, doSpeak,
       openEditor, useCurrentPose, savePoint, previewSpeech,
@@ -222,15 +222,30 @@ export default {
             </div>
           </div>
           <div class="map-body">
-            <MapCanvas :tool="state.tool" :draft="draftPreview" @pick="pick" />
+            <MapCanvas :tool="state.tool" :draft="draftPreview"
+                       :show-cost="state.layers.cost" :show-plan="state.layers.plan"
+                       @pick="pick" />
           </div>
           <div class="legend">
             <span><i class="swatch point"></i>巡检点</span>
             <span><i class="swatch goal"></i>导航目标</span>
             <span><i class="swatch robot"></i>机器人</span>
+            <button class="legend-toggle" :class="{ on: state.layers.plan }"
+                    title="显示/隐藏 Nav2 的全局规划路线（导航中实时更新）"
+                    @click="setLayer('plan', !state.layers.plan)">
+              <i class="swatch plan"></i>全局路线
+            </button>
+            <button class="legend-toggle" :class="{ on: state.layers.cost }"
+                    title="显示/隐藏全局代价地图（需启动导航后才有数据）"
+                    @click="setLayer('cost', !state.layers.cost)">
+              <i class="swatch cost"></i>代价地图
+            </button>
             <span class="muted" v-if="route">{{ route.name }} · {{ route.total }} 个点位</span>
             <span class="muted" v-else>按住拖动 = 定点位 + 朝向</span>
           </div>
+          <p class="hint-line" v-if="state.layers.cost && !robot.costmap">
+            还没有代价地图数据：启动导航（Nav2）后才有 /global_costmap/costmap。
+          </p>
         </section>
 
         <div class="side-col">

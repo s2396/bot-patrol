@@ -538,6 +538,28 @@ input.range:focus { box-shadow: none; }
 .swatch.goal { background: var(--accent); }
 .swatch.point { background: var(--green); }
 .swatch.robot { background: var(--red); }
+.swatch.plan { background: #00e5ff; }
+.swatch.cost { background: linear-gradient(90deg, #ffd166, #ff5a5a); }
+
+.legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.legend-toggle:hover { color: var(--text); border-color: var(--line-strong); }
+.legend-toggle.on {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
 
 /* ==================== 相机 ==================== */
 .camera-view {

@@ -3,6 +3,17 @@ const { reactive, computed } = Vue;
 
 const THEME_KEY = 'fishbot-console-theme';
 const PAGE_KEY = 'fishbot-console-page';
+const LAYERS_KEY = 'fishbot-console-layers';
+
+/** 地图图层开关（代价地图/全局路线）跨页面、跨刷新都保持 */
+function readLayers() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYERS_KEY) || '{}');
+    return { cost: saved.cost === true, plan: saved.plan !== false };
+  } catch (err) {
+    return { cost: false, plan: true };
+  }
+}
 
 export const PAGES = [
   { id: 'mapping', name: '建图', icon: 'map', desc: '启动仿真与 SLAM，实时查看地图增长' },
@@ -29,7 +40,14 @@ export const state = reactive({
   toast: { id: 0, text: '', error: false },
   logName: '',
   tool: 'goal',
+  layers: readLayers(),
 });
+
+export function setLayer(name, on) {
+  if (!(name in state.layers)) return;
+  state.layers[name] = !!on;
+  localStorage.setItem(LAYERS_KEY, JSON.stringify(state.layers));
+}
 
 export const pageMeta = computed(
   () => PAGES.find((item) => item.id === state.page) || PAGES[0]);

@@ -9,13 +9,33 @@ patrol_points:
   y: -2.19
   yaw: 2.55
   speech: 已到达P1，巡检正常
-- name: P2
-  x: -0.04
-  y: -0.03
-  yaw: 0.0
-  speech: 已到达P2，巡检正常
 - name: P3
   x: -2.26
   y: -2.49
   yaw: 0.8
   speech: 已到达P3，巡检正常
+- name: P3
+  x: -2.27
+  y: 2.35
+  yaw: -0.63
+  speech: 已到达P3，巡检正常
+- name: P4
+  x: 2.43
+  y: 2.3
+  yaw: -2.36
+  speech: 已到达P4，巡检正常
+- name: P5
+  x: 2.71
+  y: 0.01
+  yaw: 0.0
+  speech: 找到绿色哈哈哈
+- name: P6
+  x: 0.81
+  y: 1.47
+  yaw: -1.61
+  speech: 找到圆柱
+- name: P7
+  x: 0.0
+  y: 0.0
+  yaw: 0.0
+  speech: 任务完成，回到泉水

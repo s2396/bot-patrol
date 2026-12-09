@@ -105,6 +105,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 return self._send_json(self.app.map_meta())
             if path == '/api/v1/map/image':
                 return self._png()
+            if path == '/api/v1/costmap/image':
+                return self._costmap_png()
             if path == '/api/v1/maps':
                 return self._send_json({'maps': self.app.list_maps()})
 
@@ -381,6 +383,18 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(png)))
         self.send_header('Cache-Control', 'no-cache')
         self.send_header('ETag', f'"{version}"')
+        self.end_headers()
+        self.wfile.write(png)
+
+    def _costmap_png(self):
+        """返回与当前静态地图同尺寸的代价地图叠加层（透明背景）。"""
+        png = self.app.costmap_png()
+        if not png:
+            return self._fail('当前没有代价地图数据（Nav2 未运行或未发布）', 404)
+        self.send_response(200)
+        self.send_header('Content-Type', CONTENT_TYPES['png'])
+        self.send_header('Content-Length', str(len(png)))
+        self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(png)
 

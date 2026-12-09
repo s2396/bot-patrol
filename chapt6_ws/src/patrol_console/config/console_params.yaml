@@ -16,6 +16,9 @@ console_gateway:
     imu_topic: /imu
     # 实时栅格（slam_toolbox / map_server 发布），建图页用它做实时预览
     map_topic: /map
+    # 全局代价地图（导航页「代价地图」图层）与全局规划路线（「全局路线」图层）
+    costmap_topic: /global_costmap/costmap
+    plan_topic: /plan
     speech_service: /speech_text
     enable_speech: true
     # 每个巡检点导航失败后的最大尝试次数（含首次）

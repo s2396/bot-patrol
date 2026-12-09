@@ -39,6 +39,7 @@ class ConsoleApp:
         self.running = True
         self.started_at = time.time()
         self._grid_seq = -1
+        self._costmap_cache = None
 
         if map_yaml:
             try:
@@ -143,6 +144,87 @@ class ConsoleApp:
         self._grid_seq = grid['seq']
         self.map_error = ''
         return self.map_meta()
+
+    # ==================== 代价地图叠加层 ====================
+    def costmap_png(self):
+        """把全局代价地图画成与当前地图同尺寸的透明 PNG，前端直接叠上去。
+
+        代价地图是 Nav2 自己的一小块栅格（分辨率/原点都可能和静态地图不同），
+        这里按世界坐标把它重采样到静态地图的像素网格，画布就不用再做坐标换算。
+        """
+        grid = self.gateway.costmap_grid(max_age=5.0)
+        meta = self.map.meta()
+        if grid is None or not meta:
+            return None
+        key = (grid['seq'], meta['width'], meta['height'],
+               round(float(meta['resolution']), 4))
+        cache = self._costmap_cache
+        if cache is not None and cache[0] == key:
+            return cache[1]
+        png = self._costmap_overlay_png(grid, meta)
+        if png is None:
+            return None
+        self._costmap_cache = (key, png)
+        return png
+
+    @staticmethod
+    def _costmap_overlay_png(grid, meta):
+        """cost>0 的格子按代价着色：致命障碍红、膨胀层黄，其余透明。"""
+        try:
+            import numpy as np
+            from PIL import Image
+        except ImportError:  # noqa: BLE001
+            return None
+
+        width = int(grid['width'])
+        height = int(grid['height'])
+        data = np.frombuffer(grid['data'], dtype=np.uint8)
+        if width <= 0 or height <= 0 or data.size != width * height:
+            return None
+        costs = data.reshape(height, width)
+
+        map_w = int(meta['width'])
+        map_h = int(meta['height'])
+        map_res = float(meta['resolution'])
+        map_x = float(meta['origin'][0])
+        map_y = float(meta['origin'][1])
+        res = float(grid['resolution'])
+        grid_x = float(grid['origin'][0])
+        grid_y = float(grid['origin'][1])
+
+        # 每个代价栅格中心的列/行（代价地图行序是自下而上，地图像素是自上而下）
+        xs = ((grid_x + (np.arange(width) + 0.5) * res - map_x) / map_res
+              ).astype(np.int32)
+        ys = ((grid_y + (np.arange(height) + 0.5) * res - map_y) / map_res
+              ).astype(np.int32)
+        cols = xs
+        rows = map_h - 1 - ys
+        cols_ok = (cols >= 0) & (cols < map_w)
+        rows_ok = (rows >= 0) & (rows < map_h)
+
+        rr, cc = np.meshgrid(rows, cols, indexing='ij')
+        mask = rows_ok[:, None] & cols_ok[None, :]
+        target = (rr[mask] * map_w + cc[mask]).astype(np.int64)
+        costs_hit = costs[mask]
+
+        rgba = np.zeros((map_h * map_w, 4), dtype=np.uint8)
+        # 255 是 Nav2 的未知格，不能当成致命障碍涂红
+        lethal = (costs_hit >= 99) & (costs_hit < 255)
+        if lethal.any():
+            rgba[target[lethal]] = (255, 60, 60, 205)
+        inflate = (costs_hit >= 1) & (costs_hit <= 98)
+        if inflate.any():
+            cells = target[inflate]
+            ratio = costs_hit[inflate].astype(np.float32) / 98.0
+            rgba[cells, 0] = 255
+            rgba[cells, 1] = (170 + 60 * (1.0 - ratio)).astype(np.uint8)
+            rgba[cells, 2] = 60
+            rgba[cells, 3] = (25 + 150 * ratio).astype(np.uint8)
+
+        image = rgba.reshape(map_h, map_w, 4)
+        buffer = io.BytesIO()
+        Image.fromarray(image, mode='RGBA').save(buffer, format='PNG')
+        return buffer.getvalue()
 
     def reset_live_map(self, reason=''):
         """清空实时建图缓存与画布，强制下一局从空图开始。"""
