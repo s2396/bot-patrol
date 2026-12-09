@@ -318,7 +318,7 @@ export default {
                 </span>
                 <span class="coords mono">{{ fmt(point.x) }}, {{ fmt(point.y) }}</span>
                 <button class="icon-btn" title="编辑点位与语音"
-                        @click="openEditor(point, index)">
+                        @click="openEditor(point, index + 1)">
                   <Icon name="edit" :size="14" />
                 </button>
                 <button class="icon-btn danger" title="删除点位"
@@ -332,17 +332,25 @@ export default {
 
           <section class="card">
             <div class="card-head">
-              <div class="head-text"><h3>语音播报</h3><p>调用 /speech_text 服务</p></div>
+              <div class="head-text">
+                <h3>语音播报</h3>
+                <p>巡检到达点位时朗读该点的播报词，这里可手动试播</p>
+              </div>
               <span class="chip" :class="speechReady ? 'on' : 'warn'">
                 {{ speechReady ? '服务就绪' : '服务不可用' }}
               </span>
             </div>
             <div class="field-row">
-              <input v-model="speech" placeholder="输入播报内容" @keyup.enter="doSpeak" />
-              <button class="btn" @click="doSpeak">
+              <input v-model="speech" placeholder="输入要播报的文字，回车或点播报"
+                     @keyup.enter="doSpeak" />
+              <button class="btn" :disabled="!speech.trim()" @click="doSpeak">
                 <Icon name="zap" :size="14" /> 播报
               </button>
             </div>
+            <p class="hint-line">
+              「服务就绪」只说明 /speech_text 在线；没声音时先检查系统音量/静音，
+              以及是否装了 espeak-ng（没有时会退回 spd-say）。
+            </p>
           </section>
 
           <section class="card">

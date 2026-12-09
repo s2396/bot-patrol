@@ -749,6 +749,30 @@ input.range:focus { box-shadow: none; }
   box-shadow: 0 12px 26px rgba(0, 0, 0, .35);
 }
 .shot img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.shot-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  color: var(--text);
+  opacity: 0;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: opacity .15s, color .15s, background .15s, border-color .15s;
+}
+.shot:hover .shot-del, .shot-del:focus-visible { opacity: 1; }
+.shot-del:hover {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+}
 .shot-meta {
   position: absolute;
   inset: auto 0 0 0;

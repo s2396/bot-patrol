@@ -1072,14 +1072,27 @@ class Gateway(Node):
 
     # ==================== 地图保存 ====================
     def save_map(self, name):
+        """把当前 /map 落成 yaml + pgm。
+
+        同名地图先挪成 .bak 再让 map_saver 直接写正式文件名（这样 yaml 里的
+        image 字段才对）：保存成功才删备份，失败就恢复——原来一上来就删旧
+        文件，map_saver 一失败（/map 没发布、超时）用户的地图就没了。
+        失败原因同时写日志，便于排查。
+        """
         os.makedirs(self.map_save_dir, exist_ok=True)
+        raw_name = str(name or '').strip()
         safe_name = ''.join(
-            char for char in str(name) if char.isalnum() or char in '-_') or 'map'
+            char for char in raw_name if char.isalnum() or char in '-_') or 'map'
+        if raw_name and safe_name != raw_name:
+            self.get_logger().warn(
+                f'地图名 {raw_name!r} 含不支持的字符，按 {safe_name!r} 保存')
         base = os.path.join(self.map_save_dir, safe_name)
         yaml_path = base + '.yaml'
-        for path in (yaml_path, base + '.pgm'):
-            if os.path.exists(path):
-                os.remove(path)
+        pgm_path = base + '.pgm'
+
+        if self.map_grid(max_age=10.0) is None:
+            self.get_logger().warn(
+                '保存地图时近 10 秒内没有收到 /map，map_saver 可能等不到数据')
 
         try:
             sim_time = bool(
@@ -1091,21 +1104,69 @@ class Gateway(Node):
             'ros2', 'run', 'nav2_map_server', 'map_saver_cli', '-f', base,
             '--ros-args', '-p', f'use_sim_time:={use_sim_time}',
         ]
-        try:
-            result = subprocess.run(
-                command, capture_output=True, text=True, timeout=40)
-        except subprocess.TimeoutExpired:
-            return False, '保存地图超时', None
-        except Exception as exc:  # noqa: BLE001
-            return False, f'保存地图失败：{exc}', None
 
-        if result.returncode != 0 or not os.path.exists(yaml_path):
+        # 先把同名文件挪走，失败还能恢复
+        stamp = int(time.time() * 1000)
+        backups = []
+        for path in (yaml_path, pgm_path):
+            if os.path.exists(path):
+                bak = f'{path}.bak{stamp}'
+                try:
+                    os.replace(path, bak)
+                    backups.append((path, bak))
+                except OSError as exc:  # noqa: BLE001
+                    self.get_logger().error(f'备份旧地图失败：{exc}')
+                    self._restore_map_backups(backups)
+                    return False, f'备份旧地图失败：{exc}', None
+
+        last_error = ''
+        saved = False
+        for attempt in range(2):
+            try:
+                result = subprocess.run(
+                    command, capture_output=True, text=True, timeout=45)
+            except subprocess.TimeoutExpired:
+                last_error = '保存地图超时（/map 可能没有在发布）'
+                continue
+            except Exception as exc:  # noqa: BLE001
+                last_error = f'保存地图失败：{exc}'
+                break
+            if result.returncode == 0 \
+                    and os.path.exists(yaml_path) and os.path.exists(pgm_path):
+                saved = True
+                break
             detail = (result.stderr or result.stdout or '').strip().splitlines()
-            message = detail[-1] if detail else 'map_saver_cli 执行失败'
-            return False, message, None
+            last_error = detail[-1] if detail else 'map_saver_cli 执行失败'
+            self.get_logger().warn(
+                f'保存地图失败（第 {attempt + 1} 次，{safe_name}）：{last_error}')
+            # 第一次失败常见于 /map 还没到，稍等再试一次
+            time.sleep(1.0)
 
+        if not saved:
+            # 删掉可能只写了一半的新文件，再把旧图放回去
+            for path in (yaml_path, pgm_path):
+                if os.path.exists(path):
+                    os.remove(path)
+            self._restore_map_backups(backups)
+            self.get_logger().error(f'地图保存失败（{safe_name}）：{last_error}')
+            return False, last_error or '保存地图失败', None
+
+        for _path, bak in backups:
+            try:
+                os.remove(bak)
+            except OSError:
+                pass
         self.get_logger().info(f'地图已保存：{yaml_path}')
         return True, '地图已保存', yaml_path
+
+    @staticmethod
+    def _restore_map_backups(backups):
+        for path, bak in backups:
+            if os.path.exists(bak):
+                try:
+                    os.replace(bak, path)
+                except OSError:
+                    pass
 
     # ==================== 建图/导航模式 ====================
     def _launch_command(self, spec, extra_args=()):

@@ -1,7 +1,7 @@
 /* 巡检图像：全部现场照片与灯箱预览 */
 const { ref, computed, onMounted, onUnmounted } = Vue;
 
-import { state, refreshImages } from '../store.js';
+import { state, refreshImages, deleteImage } from '../store.js';
 import { bytes } from '../format.js';
 
 export default {
@@ -26,6 +26,15 @@ export default {
       await refreshImages(120);
     }
 
+    async function remove(item) {
+      if (!item) return;
+      if (!window.confirm(`删除这张图片？\n${item.name}\n删除后不可恢复`)) return;
+      const result = await deleteImage(item.name);
+      if (result && active.value && active.value.name === item.name) {
+        active.value = null;
+      }
+    }
+
     onMounted(() => {
       load();
       timer = setInterval(load, 10000);
@@ -34,7 +43,7 @@ export default {
       if (timer) clearInterval(timer);
     });
 
-    return { state, keyword, active, list, bytes, close, load };
+    return { state, keyword, active, list, bytes, close, load, remove };
   },
   template: `
     <div class="page">
@@ -51,14 +60,17 @@ export default {
         </div>
 
         <div class="gallery-grid" v-if="list.length">
-          <button class="shot" v-for="item in list" :key="item.name"
-                  @click="active = item" :title="item.name">
+          <div class="shot" v-for="item in list" :key="item.name"
+               @click="active = item" :title="item.name">
             <img :src="item.url" :alt="item.name" loading="lazy" />
+            <button class="shot-del" title="删除这张图片" @click.stop="remove(item)">
+              <Icon name="trash" :size="14" />
+            </button>
             <span class="shot-meta">
               <span class="shot-time">{{ item.time }}</span>
               <span class="shot-size">{{ bytes(item.size) }}</span>
             </span>
-          </button>
+          </div>
         </div>
         <div class="empty" v-else>
           <Icon name="image" :size="26" />
@@ -75,6 +87,7 @@ export default {
           </div>
           <img :src="active.url" :alt="active.name" />
           <div class="modal-actions">
+            <button class="btn danger-ghost" @click="remove(active)">删除</button>
             <a class="btn ghost" :href="active.url" target="_blank">新窗口打开</a>
             <button class="btn primary" @click="close">关闭</button>
           </div>

@@ -356,6 +356,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 self.app.delete_route(name)
                 return self._ok(f'已删除路线：{name}')
 
+            match = re.match(r'^/api/v1/images/([^/]+)$', path)
+            if match:
+                name = self.app.delete_image(unquote(match.group(1)))
+                return self._ok(f'已删除图片：{name}')
+
             return self._fail('接口不存在', 404)
         except FileNotFoundError as exc:
             self._fail(exc, 404)

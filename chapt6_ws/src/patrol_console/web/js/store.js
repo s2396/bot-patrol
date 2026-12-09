@@ -438,6 +438,18 @@ export async function refreshImages(limit = 60) {
   });
 }
 
+export async function deleteImage(name) {
+  if (!name) return null;
+  return run('image-del', async () => {
+    const data = await api(`/api/v1/images/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    });
+    notify(data.message || '图片已删除');
+    await refreshImages(120);
+    return data;
+  });
+}
+
 export async function speak(text) {
   return run('speak', async () => {
     if (!String(text || '').trim()) {

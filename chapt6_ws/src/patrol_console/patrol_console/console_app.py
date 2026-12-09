@@ -527,6 +527,15 @@ class ConsoleApp:
         path = os.path.join(self.images_dir, name)
         return path if os.path.isfile(path) else None
 
+    def delete_image(self, name):
+        """删除一张现场照片（只允许 images_dir 下的文件名）。"""
+        path = self.image_path(name)
+        if path is None:
+            raise FileNotFoundError(f'图片不存在：{name}')
+        os.remove(path)
+        self.gateway.get_logger().info(f'图片已删除：{path}')
+        return os.path.basename(path)
+
     # ==================== 生命周期 ====================
     def shutdown(self):
         self.running = False

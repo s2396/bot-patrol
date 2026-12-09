@@ -1,31 +1,31 @@
 # 巡检路线配置（patrol_console 写入）
 # 坐标系 map，单位：米 / 弧度
 loop: true
-wait_time: 2.0
+wait_time: 4.0
 on_failure: stop
 patrol_points:
 - name: P1
-  x: -0.12
-  y: 0.02
-  yaw: 0.35
+  x: 3.99
+  y: 0.04
+  yaw: -3.12
   speech: 已到达P1，巡检正常
 - name: P2
-  x: 2.78
-  y: 0.02
-  yaw: 0.35
+  x: -2.63
+  y: 2.23
+  yaw: -0.56
   speech: 已到达P2，巡检正常
 - name: P3
-  x: -2.21
-  y: -2.12
-  yaw: 0.35
+  x: -2.46
+  y: -2.48
+  yaw: 0.72
   speech: 已到达P3，巡检正常
 - name: P4
-  x: -2.29
-  y: 2.3
-  yaw: 0.35
+  x: 0.79
+  y: 1.46
+  yaw: -1.57
   speech: 已到达P4，巡检正常
 - name: P5
-  x: 1.52
-  y: 0.85
-  yaw: 0.35
+  x: 0.0
+  y: 0.0
+  yaw: 0.0
   speech: 已到达P5，巡检正常
