@@ -1,0 +1,76 @@
+# fishbot 机器人档案（Robot Profile）
+#
+# 平台通过约定发现本文件：包名以 `_robot` 结尾，且 share/<包名>/config/robot_profile.yaml 存在。
+# 平台只依赖下面这些声明，不识别任何“底盘类型”；换机器人 = 换一份档案 + 一个包。
+schema: 1
+id: fishbot
+label: "Fishbot 两轮差速"
+package: fishbot_robot
+description_package: fishbot_robot
+
+# 平台启动编排（robot.launch.py 与 console 都从这里取）
+bringup:
+  gazebo: patrol_bringup/gazebo.launch.py
+  nav2: patrol_bringup/nav2.launch.py
+  slam: patrol_bringup/slam.launch.py
+
+# 场地属于平台：world 文件在 patrol_bringup/world 下
+world:
+  package: patrol_bringup
+  path: world/fishbot_world.world
+
+# 运动接口：平台只关心“指令入口/语义坐标系/限速/是否全向”，不关心底盘形态
+motion:
+  command: /cmd_vel
+  reference_frame: base_footprint
+  holonomic: false
+  max_linear: 0.25
+  max_angular: 1.0
+  # 真机在此声明适配节点；仿真为空
+  adapter: []
+
+# 标准接口 → 该机器人实际名字
+interfaces:
+  base_frame: base_footprint
+  map_frame: map
+  odom_frame: odom
+  map: /map
+  odom: /odom
+  scan: /scan
+  imu: /imu
+  camera: /camera_sensor/image_raw
+  camera_info: /camera_sensor/camera_info
+  costmap: /global_costmap/costmap
+  plan: /plan
+  amcl_pose: /amcl_pose
+  initial_pose: /initialpose
+  navigate_to_pose: /navigate_to_pose
+  speech_service: /speech_text
+
+# 机器人专属参数（只含调参，不含 frame 与话题名）
+params:
+  nav2:
+    package: fishbot_robot
+    path: params/nav2_params.yaml
+  slam:
+    package: patrol_bringup
+    path: config/slam_params.yaml
+
+# 出厂地图（平台建图产物仍写到 data_root/maps）
+factory_map:
+  package: fishbot_robot
+  path: map/fishbot_map.yaml
+
+# 仿真相关（真机档案可整段省略）
+sim:
+  model: fishbot
+  model_path:
+    package: fishbot_robot
+    path: urdf/fishbot.urdf.xacro
+  spawn: {x: 0.0, y: 0.0, z: 0.005, yaw: 0.0}
+  home: {x: 0.0, y: 0.0, z: 0.005, yaw: 0.0}
+
+# 能力档位：必需项缺失则禁止建图/导航，可选项缺失只禁用对应功能
+tiers:
+  required: [scan, odom, map_frame, navigate_to_pose]
+  optional: [imu, camera, costmap, plan]

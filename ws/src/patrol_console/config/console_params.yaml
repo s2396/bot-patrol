@@ -1,0 +1,75 @@
+# 巡检 Web 控制台参数（节点名 console_gateway）
+#
+# 机器人相关的一切（话题、frame、launch、参数文件、仿真模型）都来自
+# Robot Profile：<robot>_robot/config/robot_profile.yaml。
+# 这里留空 = 用档案；填值 = 覆盖档案（便于临时调试）。
+console_gateway:
+  ros__parameters:
+    use_sim_time: true
+
+    # HTTP 服务
+    host: 0.0.0.0
+    port: 8080
+    # 留空则使用 patrol_console/share/patrol_console/web
+    web_dir: ''
+
+    # ---------- 机器人档案 ----------
+    robot: fishbot
+    # 留空按 robot 自动发现；也可写绝对路径
+    robot_profile: ''
+
+    # ---------- 接口映射（留空取档案） ----------
+    base_frame: ''
+    map_frame: ''
+    image_topic: ''
+    imu_topic: ''
+    map_topic: ''
+    costmap_topic: ''
+    plan_topic: ''
+    speech_service: ''
+    cmd_vel_topic: ''
+    navigate_action: ''
+    initial_pose_topic: ''
+    amcl_pose_topic: ''
+
+    # ---------- 巡检 / 导航行为 ----------
+    enable_speech: true
+    # 每个巡检点导航失败后的最大尝试次数（含首次）
+    max_retries: 2
+    # 单个巡检点的导航总时限（秒），超时取消并重试
+    nav_timeout: 180.0
+    # 剩余距离连续多少秒不再变小就判定卡住（秒）
+    stall_timeout: 25.0
+    # 全局规划器：navfn / navfn_astar / smac / theta
+    planner: navfn
+
+    # 分区限速：室内 margin 之外按比例降速
+    speed_limit_enabled: true
+    outdoor_speed_ratio: 0.6
+    indoor_margin: 1.6
+
+    # ---------- 数据目录 ----------
+    # 所有数据目录都从 data_root 派生；也可各自显式指定
+    data_root: ~/bot
+    routes_dir: ''
+    images_dir: ''
+    map_save_dir: ''
+    launch_log_dir: ''
+
+    # ---------- 机器人资产与参数（留空取档案） ----------
+    map_yaml: ''
+    nav2_params_file: ''
+    slam_params_file: ''
+    world: ''
+    builtin_points_file: ''
+    description_package: ''
+    gazebo_launch: ''
+    nav2_launch: ''
+    slam_launch: ''
+
+    # ---------- 仿真复位（留空 sim_model 取档案） ----------
+    sim_model: ''
+    home_x: 0.0
+    home_y: 0.0
+    home_z: 0.005
+    home_yaw: 0.0

@@ -16,6 +16,11 @@
 
 ## 系统架构
 
+> 2026-12 重构：已按 `docs/adr/0001~0009` 重排为 **4+1** 结构
+> （`patrol_console` / `patrol_bringup` / `patrol_missions` / `patrol_interfaces`
+> \+ `robots/<id>/<id>_robot`）。启动统一走 `robot.launch.py`，
+> 机器人接口由 **Robot Profile** 声明，平台不再硬编码话题名。
+
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │        浏览器：Vue 3 单页控制台  http://<host>:8080              │
@@ -23,43 +28,58 @@
 └───────────────────────────┬────────────────────────────────────┘
                             │  HTTP REST / SSE 事件流 / MJPEG
 ┌───────────────────────────▼────────────────────────────────────┐
-│ patrol_console                                                   │
-│   http_api  ── REST 路由与静态资源     gateway ── ROS 桥接        │
-│   runner    ── 巡检任务线程            store   ── 地图/路线持久化 │
+│ patrol_console（平台）                                            │
+│   http_api ── REST/静态资源      console_app ── 用例聚合          │
+│   gateway  ── ROS 门面            runner/store/map_utils         │
+│   media / navigation / speech / process_manager ── 单一职责模块   │
+│   profile  ── Robot Profile 发现、加载、校验                      │
 └───────────────────────────┬────────────────────────────────────┘
                             │  rclpy
 ┌───────────────────────────▼────────────────────────────────────┐
-│ fishbot_patrol                                                   │
-│   patrol_node  ── 命令行巡检状态机     speech_text_server ── TTS  │
+│ patrol_bringup（平台启动编排）                                     │
+│   robot.launch.py robot:=<id> world:=<name> slam/nav/missions     │
+│   gazebo / nav2 / slam / patrol / patrol_console / record_points  │
+│   world/ 场地文件      config/slam_params.yaml                   │
 └───────────────────────────┬────────────────────────────────────┘
                             │
 ┌───────────────────────────▼────────────────────────────────────┐
-│ fishbot_description                                              │
-│   Nav2（AMCL + NavFn + DWB） │ slam_toolbox │ Gazebo Classic 11   │
-│   URDF/Xacro 模型 · world 场景 · nav2_params · 地图              │
+│ patrol_missions（平台能力）      patrol_interfaces（平台契约）       │
+│   patrol_node / record_points / speech_text_server                │
+└───────────────────────────┬────────────────────────────────────┘
+                            │
+┌───────────────────────────▼────────────────────────────────────┐
+│ robots/fishbot/fishbot_robot（机器人包，不含 launch）              │
+│   URDF/Xacro · rviz · 出厂地图 · nav2_params                     │
+│   config/robot_profile.yaml  ← 平台按 <id>_robot + profile 发现    │
 └────────────────────────────────────────────────────────────────┘
 ```
 
 ## 目录结构
 
 ```
-chapt6/
-├── chapt6_ws/                     ROS 2 工作空间
+bot/
+├── ws/                            ROS 2 工作空间
 │   └── src/
-│       ├── fishbot_description/   机器人模型（URDF/Xacro）、Gazebo 世界、Nav2 参数、地图
-│       │   ├── urdf/              fishbot.{urdf.xacro,base,sensors,gazebo,common}.xacro
-│       │   ├── launch/            display_robot / gazebo / nav2
-│       │   ├── world/             fishbot_world.world（4×4 m 房间 + 门洞 + 障碍物）
-│       │   ├── params/            nav2_params.yaml
-│       │   ├── rviz/              模型预览 与 仿真点云 两套配置
-│       │   └── map/               fishbot_map.{yaml,pgm} 出厂地图
-│       ├── fishbot_patrol/       巡检控制节点、录点工具、语音播报服务、SpeechText 接口
-│       ├── patrol_console/       Web 控制台（HTTP API + Vue 3 前端，前端零构建）
-│       └── (构建产物 build/ install/ log/ 不纳入版本控制)
-├── maps/                         运行时地图库（yaml + pgm）
-├── routes/                       运行时巡检路线（每条一个 yaml）
-├── patrol_images/                巡检现场照片
-└── logs/                         各 launch 的运行日志
+│       ├── patrol_console/        平台：HTTP API + Vue 3 前端 + ROS 门面 + Profile
+│       │   ├── patrol_console/    gateway / media / navigation / speech /
+│       │   │                      process_manager / profile / runner / store
+│       │   ├── config/            console_params.yaml
+│       │   ├── test/              Profile 回归测试
+│       │   └── web/               前端（零构建）
+│       ├── patrol_bringup/        平台：唯一启动编排
+│       │   ├── launch/            robot.launch.py + gazebo/nav2/slam/patrol/...
+│       │   ├── world/             fishbot_world.world（4×4 m 房间）
+│       │   └── config/            slam_params.yaml
+│       ├── patrol_missions/       平台：巡检节点、录点、语音播报
+│       ├── patrol_interfaces/     平台契约：SpeechText.srv 等
+│       └── robots/
+│           └── fishbot/
+│               └── fishbot_robot/ 机器人包：URDF/Xacro、rviz、出厂地图、
+│                                 nav2_params、config/robot_profile.yaml
+├── maps/                          运行时地图库（yaml + pgm）
+├── routes/                        运行时巡检路线
+├── patrol_images/                 巡检现场照片
+└── logs/                          各 launch 的运行日志
 ```
 
 ## 环境要求
@@ -85,15 +105,15 @@ sudo apt install -y \
 sudo apt install -y espeak-ng
 ```
 
-> 也推荐执行一次 `rosdep install --from-paths src --ignore-src -r -y`（在 `chapt6_ws` 下）自动补齐。
+> 也推荐执行一次 `rosdep install --from-paths src --ignore-src -r -y`（在 `ws` 下）自动补齐。
 
 ## 安装与编译
 
-> 代码中地图、路线、照片、日志的默认目录是 `~/chapt6/...`，**建议直接把仓库克隆到 `~/chapt6`**；如克隆到别处，请修改 `chapt6_ws/src/patrol_console/config/console_params.yaml` 与 `chapt6_ws/src/fishbot_patrol/config/patrol_params.yaml` 中的路径。
+> 地图、路线、照片、日志默认在 `~/bot/...`，**建议直接把仓库克隆到 `~/bot`**；克隆到别处只需改 `ws/src/patrol_console/config/console_params.yaml` 里的 `data_root`（或单独设 `routes_dir` 等）。
 
 ```bash
-git clone git@github.com:s2396/bot-patrol.git ~/chapt6
-cd ~/chapt6/chapt6_ws
+git clone git@github.com:s2396/bot-patrol.git ~/bot
+cd ~/bot/ws
 colcon build --symlink-install
 source install/setup.bash
 ```
@@ -104,14 +124,14 @@ source install/setup.bash
 
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/chapt6/chapt6_ws/install/setup.bash
-ros2 launch patrol_console patrol_console.launch.py
+source ~/bot/ws/install/setup.bash
+ros2 launch patrol_bringup patrol_console.launch.py
 ```
 
 浏览器打开 **http://localhost:8080**，然后按四步走完整个流程：
 
 1. **建图** → 点「启动仿真」，机器人出现在 Gazebo 的 4×4 房间中；再点「开始建图」（`slam_toolbox` 启动），用键盘遥控 `/cmd_vel` 或页面遥控走一圈，右侧地图实时生长。
-2. **保存地图** → 建完点「保存地图」生成 `~/chapt6/maps/<名字>.{yaml,pgm}`；到「地图库」点该图「加载」，它同时成为 Nav2 的导航地图。
+2. **保存地图** → 建完点「保存地图」生成 `~/bot/maps/<名字>.{yaml,pgm}`；到「地图库」点该图「加载」，它同时成为 Nav2 的导航地图。
 3. **导航** → 在「导航」页拖拽设定初始位姿（或用 AMCL 位姿），再设目标点试跑；可切换 `navfn / navfn_astar / smac / theta` 规划器。
 4. **巡检** → 在「巡检」页新建路线，逐个点「记录当前位姿」添加巡检点（可写每个点的播报文本），设置循环 / 停留时间 / 失败策略后「开始巡检」。巡检过程中每到一个点自动播报并拍照，「巡检图像」页可查看归档结果。
 
@@ -120,34 +140,42 @@ ros2 launch patrol_console patrol_console.launch.py
 ## 命令行方式（不使用 Web 控制台）
 
 ```bash
-# 终端 1：Gazebo 仿真（含机器人模型与传感器插件）
-ros2 launch fishbot_description gazebo.launch.py
+# 一条命令：仿真 + 建图
+ros2 launch patrol_bringup robot.launch.py slam:=true
 
-# 终端 2：建图（可选，已有地图时跳过）
-ros2 launch patrol_console slam.launch.py
+# 一条命令：仿真 + 导航
+ros2 launch patrol_bringup robot.launch.py nav:=true
 
-# 终端 2/3：Nav2 导航（AMCL 定位 + 路径规划 + DWB 控制）
-ros2 launch fishbot_description nav2.launch.py
+# 一条命令：仿真 + 导航 + 巡检
+ros2 launch patrol_bringup robot.launch.py nav:=true missions:=true
 
-# 终端 4：巡检（先启动 Gazebo 与 Nav2）
-ros2 launch fishbot_patrol patrol.launch.py
+# 真机：world:=none 跳过 Gazebo，机器人 id 换成对应包
+ros2 launch patrol_bringup robot.launch.py world:=none robot:=go2 nav:=true
+
+# 也可单独启动各段（调试用）
+ros2 launch patrol_bringup gazebo.launch.py
+ros2 launch patrol_bringup slam.launch.py
+ros2 launch patrol_bringup nav2.launch.py
+ros2 launch patrol_bringup patrol.launch.py
 ```
+
+`robot.launch.py` 的全部参数：`ros2 launch patrol_bringup robot.launch.py --show-args`。
 
 保存地图：
 
 ```bash
-ros2 run nav2_map_server map_saver_cli -f ~/chapt6/maps/my_map
+ros2 run nav2_map_server map_saver_cli -f ~/bot/maps/my_map
 ```
 
 只要机器人模型、不需要仿真时：
 
 ```bash
-ros2 launch fishbot_description display_robot.launch.py
+ros2 launch patrol_bringup display_robot.launch.py
 ```
 
 ## 包说明
 
-### fishbot_description — 模型与仿真世界
+### fishbot_robot — 机器人包（URDF/参数/地图，不含 launch）
 
 - **底盘**：圆柱 `r=0.10 m / h=0.06 m`、`mass=1.0 kg`；两驱动轮 `r=0.0325 m`、轮距 `0.22 m`，前后各一零摩擦支撑球，**两轮差速**
 - **传感器**：
@@ -155,10 +183,29 @@ ros2 launch fishbot_description display_robot.launch.py
   - IMU：`100 Hz` → `/imu`
   - 相机：`640×480 @30 Hz`，水平 FOV ≈60° → `/camera_sensor/image_raw`、`/camera_sensor/camera_info`
 - **Gazebo 插件**：`gazebo_ros_diff_drive`（`/cmd_vel` → `odom`、`base_footprint` TF）、`gazebo_ros_ray_sensor`、`gazebo_ros_imu_sensor`、`gazebo_ros_camera`
-- **world**：`4×4 m` 封闭房间，东墙留 `1 m` 门洞，室内圆柱障碍 + 门外方柱；ODE 步长 `0.002 s`
+- **world（平台资产）**：位于 `patrol_bringup/world/fishbot_world.world`——`4×4 m` 封闭房间，东墙留 `1 m` 门洞，室内圆柱障碍 + 门外方柱；ODE 步长 `0.002 s`
 - **nav2_params.yaml**：全局 `NavFn`、局部 `DWB`（`max_vel_x 0.26 m/s`、`max_vel_theta 1.0 rad/s`）、`robot_radius 0.14`、`inflation_radius 0.25`、AMCL 差分模型（`1000` 粒子，`laser_max 8.0`）
+- **config/robot_profile.yaml**：声明 `motion`（指令入口/坐标系/限速/是否全向）、`interfaces`（frame 与话题映射）、`bringup`、`params`、`sim`、`tiers`；平台只读这份声明，不识别“底盘类型”
 
-### fishbot_patrol — 巡检与语音
+### patrol_bringup — 启动编排
+
+| 入口 | 作用 |
+|---|---|
+| `robot.launch.py` | 唯一 Bringup：`robot:=<id> world:=<name> slam/nav/missions:=true`；真机用 `world:=none` |
+| `gazebo.launch.py` | Gazebo Classic 仿真（模型/世界由参数注入） |
+| `nav2.launch.py` | 地图 + AMCL + 规划/控制，支持 `planner:=navfn|navfn_astar|smac|theta` |
+| `slam.launch.py` | `slam_toolbox` 在线异步建图 |
+| `patrol.launch.py` | 巡检节点 + 语音服务 |
+| `patrol_console.launch.py` | Web 控制台 + 语音服务 |
+| `record_points.launch.py` / `display_robot.launch.py` | 录点工具 / 模型预览 |
+
+场地文件在 `world/`，平台级 SLAM 参数在 `config/slam_params.yaml`；机器人包不再提供 launch。
+
+### patrol_interfaces — 平台契约
+
+与具体机器人无关的接口定义；当前只有 `srv/SpeechText.srv`（`text` → `success` + `message`），供 `patrol_missions` 与 `patrol_console` 共用。
+
+### patrol_missions — 巡检与语音
 
 | 可执行 | 节点 | 作用 |
 |---|---|---|
@@ -183,7 +230,9 @@ patrol_points:
 
 ### patrol_console — Web 控制台
 
-- 单进程双线程：后台 `SingleThreadedExecutor` 跑 ROS 网关，主线程跑 `ThreadingHTTPServer`（`gateway.py` / `http_api.py`）
+- 单进程双线程：后台 `SingleThreadedExecutor` 跑 ROS 门面，主线程跑 `ThreadingHTTPServer`
+- `gateway.py` 只做参数/档案解析与绑定；相机与栅格在 `media.py`，目标生命周期在 `navigation.py`，播报在 `speech.py`，仿真/建图/导航进程在 `process_manager.py`
+- 机器人接口由 `profile.py` 从 `<id>_robot/config/robot_profile.yaml` 加载；换机器人不改控制台代码
 - 前端：Vue 3 全局构建 + 原生 ES Module，**无打包器、无 CDN、无需 npm build**
 - 通信：REST 轮询 + **SSE**（`/api/v1/events`，1 s 推一次全局状态）+ **MJPEG**（`/api/v1/camera/stream`）
 - 页面与对应前端文件：
@@ -200,7 +249,7 @@ patrol_points:
 
 ## HTTP API 摘要
 
-完整路由见 `chapt6_ws/src/patrol_console/patrol_console/http_api.py`。
+完整路由见 `ws/src/patrol_console/patrol_console/http_api.py`。
 
 | 分组 | 主要接口 |
 |---|---|
@@ -223,39 +272,47 @@ patrol_points:
 | 话题 | `/odom` · `/map` · `/amcl_pose` | 里程计 / 栅格地图 / AMCL 位姿 |
 | 话题 | `/initialpose` | 初始位姿（控制台与巡检节点都会发） |
 | 动作 | `/navigate_to_pose` | `nav2_msgs/NavigateToPose` |
-| 服务 | `/speech_text` | `fishbot_patrol/SpeechText`（`string text` → `bool success, string message`） |
+| 服务 | `/speech_text` | `patrol_interfaces/SpeechText`（`string text` → `bool success, string message`） |
 | 服务 | `/global_costmap/clear_entirely_global_costmap` 等 | `std_srvs/Empty` 代价地图清理 |
 
 ## 参数与数据目录
 
-主配置文件：`chapt6_ws/src/patrol_console/config/console_params.yaml`（节点 `console_gateway`）
+主配置文件：`ws/src/patrol_console/config/console_params.yaml`（节点 `console_gateway`）
 
 ```yaml
+robot: fishbot           # 决定加载 <robot>_robot/config/robot_profile.yaml
+robot_profile: ''        # 可显式指定档案路径
 host: 0.0.0.0            # HTTP 监听地址
 port: 8080               # HTTP 端口
 planner: navfn           # navfn | navfn_astar | smac | theta
 max_retries: 2           # 单点导航失败重试次数
 nav_timeout: 180.0       # 单点导航超时（秒）
 stall_timeout: 25.0      # 卡死判定（秒）
-routes_dir: ~/chapt6/routes
-images_dir: ~/chapt6/patrol_images
-map_save_dir: ~/chapt6/maps
-launch_log_dir: ~/chapt6/logs
+data_root: ~/bot      # 其余目录默认由它派生
+routes_dir: ''           # 留空 = data_root/routes
+images_dir: ''           # 留空 = data_root/patrol_images
+map_save_dir: ''         # 留空 = data_root/maps
+launch_log_dir: ''       # 留空 = data_root/logs
+# 接口/launch/参数文件留空 = 取档案；填值则覆盖
+base_frame: ''
+image_topic: ''
+cmd_vel_topic: ''
+navigate_action: ''
 ```
 
 | 目录 | 内容 |
 |---|---|
-| `~/chapt6/maps` | 地图库，`<name>.yaml` + `<name>.pgm` |
-| `~/chapt6/routes` | 巡检路线，每条 `<name>.yaml`（原子写入，带注释头） |
-| `~/chapt6/patrol_images` | 巡检照片 `序号_点位_时间戳.jpg` |
-| `~/chapt6/logs` | `simulation.log` / `mapping.log` / `navigation.log` |
+| `~/bot/maps` | 地图库，`<name>.yaml` + `<name>.pgm` |
+| `~/bot/routes` | 巡检路线，每条 `<name>.yaml`（原子写入，带注释头） |
+| `~/bot/patrol_images` | 巡检照片 `序号_点位_时间戳.jpg` |
+| `~/bot/logs` | `simulation.log` / `mapping.log` / `navigation.log` |
 
-建图参数在 `config/slam_params.yaml`（`CeresSolver`、分辨率 `0.03 m`、`max_laser_range 8.0`、开启回环检测）；Nav2 参数在 `fishbot_description/params/nav2_params.yaml`。
+建图参数在 `ws/src/patrol_bringup/config/slam_params.yaml`（`CeresSolver`、分辨率 `0.03 m`、`max_laser_range 8.0`、开启回环检测）；Nav2 参数在 `ws/src/robots/fishbot/fishbot_robot/params/nav2_params.yaml`。两者都可以由档案的 `params.nav2` / `params.slam` 指向别的文件。
 
 ## 常见问题
 
 - **网页打不开**：确认 `console_server` 已启动且 8080 未被占用；远端访问需 `host: 0.0.0.0` 并放行防火墙。
-- **地图不更新**：`slam_toolbox` 未启动时 `/map` 无发布，先在「建图」页点「开始建图」或在命令行启动 `patrol_console/slam.launch.py`。
+- **地图不更新**：`slam_toolbox` 未启动时 `/map` 无发布，先在「建图」页点「开始建图」或在命令行启动 `patrol_bringup/slam.launch.py`。
 - **导航提示未定位**：AMCL 需要初始位姿，在「导航」页拖拽设一次，或让巡检节点通过 `set_initial_pose:=true` 自行发布。
 - **没有声音**：未安装 `espeak-ng`/`espeak`/`spd-say`，语音服务会自动降级，巡检与拍照不受影响。
 - **巡检每次都从第一个点开始**：路线 `loop: false` 表示跑完一轮即结束；照片序号会延续，便于长期留档。
@@ -263,4 +320,4 @@ launch_log_dir: ~/chapt6/logs
 
 ## 许可
 
-Apache-2.0，见 `chapt6_ws/src/fishbot_description/LICENSE`。
+Apache-2.0，见 `ws/src/robots/fishbot/fishbot_robot/LICENSE`。

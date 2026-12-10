@@ -1,7 +1,7 @@
 # ROS 2 编译与安装产物
-chapt6_ws/build/
-chapt6_ws/install/
-chapt6_ws/log/
+ws/build/
+ws/install/
+ws/log/
 
 # 运行时日志
 logs/
