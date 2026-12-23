@@ -23,6 +23,7 @@ install(DIRECTORY
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_profile test/test_profile.py)
+  ament_add_pytest_test(test_mapping3d test/test_mapping3d.py)
 endif()
 
 if(BUILD_TESTING)

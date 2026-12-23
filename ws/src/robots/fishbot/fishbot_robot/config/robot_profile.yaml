@@ -40,6 +40,10 @@ interfaces:
   imu: /imu
   camera: /camera_sensor/image_raw
   camera_info: /camera_sensor/camera_info
+  # 3D 建图：深度点云（可选；缺失时平台退回 2D 激光）
+  depth_points: /depth_camera/points
+  depth_frame: depth_camera_optical_frame
+  scan_frame: laser_link
   costmap: /global_costmap/costmap
   plan: /plan
   amcl_pose: /amcl_pose
@@ -73,4 +77,4 @@ sim:
 # 能力档位：必需项缺失则禁止建图/导航，可选项缺失只禁用对应功能
 tiers:
   required: [scan, odom, map_frame, navigate_to_pose]
-  optional: [imu, camera, costmap, plan]
+  optional: [imu, camera, depth_points, costmap, plan]

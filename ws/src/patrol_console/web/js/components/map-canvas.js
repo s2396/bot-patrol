@@ -3,28 +3,35 @@ const { ref, computed, watch, onMounted, onUnmounted } = Vue;
 
 import { state, mapMeta, robot, patrol } from '../store.js';
 
+// 画布调色板需与 style.css 的 CSS 变量保持一致
 const DARK = {
-  bg: '#070a10',
-  tint: 'rgba(7, 11, 18, 0.30)',
-  line: '#4f8cff',
-  point: '#35d07f',
-  pointActive: '#4f8cff',
-  text: '#e8eef6',
-  stroke: '#05070b',
-  goal: '#4f8cff',
-  plan: '#00e5ff',
+  bg: '#0a0e14',
+  tint: 'rgba(7, 9, 13, 0.30)',
+  line: '#2ee6d6',
+  point: '#3ddc97',
+  pointActive: '#2ee6d6',
+  text: '#e6edf3',
+  stroke: '#07090d',
+  goal: '#2ee6d6',
+  plan: '#4c8dff',
+  robot: '#ff5c5c',
+  robotLost: '#f5b544',
+  draft: '#3ddc97',
 };
 
 const LIGHT = {
-  bg: '#e9edf3',
+  bg: '#eef2f6',
   tint: 'rgba(255, 255, 255, 0.18)',
-  line: '#2563eb',
-  point: '#12a15f',
-  pointActive: '#2563eb',
-  text: '#16202e',
+  line: '#0d9488',
+  point: '#059669',
+  pointActive: '#0d9488',
+  text: '#111827',
   stroke: '#ffffff',
-  goal: '#2563eb',
-  plan: '#0e7490',
+  goal: '#0d9488',
+  plan: '#2563eb',
+  robot: '#dc2626',
+  robotLost: '#b45309',
+  draft: '#059669',
 };
 
 export default {
@@ -80,7 +87,7 @@ export default {
     function sizeCanvas() {
       const el = canvas.value;
       const box = stage.value;
-      if (!el || !box) return;
+      if (!el || !box || !box.clientWidth || !box.clientHeight) return;
       const dpr = window.devicePixelRatio || 1;
       const width = Math.max(1, box.clientWidth);
       const height = Math.max(1, box.clientHeight);
@@ -93,7 +100,7 @@ export default {
     function fit() {
       const meta = mapMeta.value;
       const box = stage.value;
-      if (!meta || !meta.loaded || !box) return;
+      if (!meta || !meta.loaded || !box || !box.clientWidth || !box.clientHeight) return;
       const width = Math.max(1, box.clientWidth);
       const height = Math.max(1, box.clientHeight);
       const scale = Math.min(width / meta.width, height / meta.height) * 0.96;
@@ -284,7 +291,7 @@ export default {
         ctx.lineTo(-5 * k, 0);
         ctx.lineTo(-10 * k, -9 * k);
         ctx.closePath();
-        ctx.fillStyle = '#35d07f';
+        ctx.fillStyle = colors.draft;
         ctx.fill();
         ctx.lineWidth = 1.6 * k;
         ctx.strokeStyle = colors.stroke;
@@ -293,7 +300,7 @@ export default {
         ctx.beginPath();
         ctx.arc(px, py, 13 * k, 0, Math.PI * 2);
         ctx.setLineDash([4 * k, 4 * k]);
-        ctx.strokeStyle = '#35d07f';
+        ctx.strokeStyle = colors.draft;
         ctx.lineWidth = 1.2 * k;
         ctx.stroke();
         ctx.setLineDash([]);
@@ -311,7 +318,7 @@ export default {
         ctx.lineTo(-4 * k, 0);
         ctx.lineTo(-9 * k, -8 * k);
         ctx.closePath();
-        ctx.fillStyle = robot.value.localized ? '#ff6b5e' : '#e0a623';
+        ctx.fillStyle = robot.value.localized ? colors.robot : colors.robotLost;
         ctx.fill();
         ctx.lineWidth = 1.5 * k;
         ctx.strokeStyle = colors.stroke;
@@ -556,6 +563,8 @@ export default {
     onMounted(() => {
       sizeCanvas();
       observer = new ResizeObserver(() => {
+        const box = stage.value;
+        if (!box || !box.clientWidth || !box.clientHeight) return;
         sizeCanvas();
         if (!userMoved) fit();
         else paint();

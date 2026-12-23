@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+  go2 机器人总装配文件
+  模型几何/质量/惯量/关节参数来自宇树官方 go2_description：
+    https://github.com/unitreerobotics/unitree_ros （BSD-3-Clause，见 LICENSE.unitree）
+    commit 42af0795621533717003885bdcbe1c88266a1ce4
+  相对官方 URDF 的改动见 go2_const/leg/body/sensors/gazebo 各文件的文件头注释。
+
+  使用：xacro go2.urdf.xacro > go2.urdf
+  选项：fixed_legs:=true（默认，平台仿真用站立姿态 + planar_move 运动学驱动）
+        fixed_legs:=false（恢复官方 revolute 关节，供 ros2_control/步态控制器使用）
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="go2">
+  <xacro:arg name="fixed_legs" default="true"/>
+
+  <!-- 1. 材质 / 尺寸常量 / 腿部 -->
+  <xacro:include filename="go2_materials.xacro"/>
+  <xacro:include filename="go2_const.xacro"/>
+  <xacro:include filename="go2_leg.xacro"/>
+
+  <!-- 2. 机身与虚拟坐标系（base_footprint → base_link → base/trunk） -->
+  <xacro:include filename="go2_body.xacro"/>
+
+  <!-- 3. 平台传感器（激光 / RGB 相机 / 深度相机） -->
+  <xacro:include filename="go2_sensors.xacro"/>
+
+  <!-- 4. Gazebo 扩展（planar_move + 传感器插件） -->
+  <xacro:include filename="go2_gazebo.xacro"/>
+
+</robot>

@@ -58,7 +58,10 @@ slam_toolbox:
     link_match_minimum_response_fine: 0.1
     link_scan_maximum_distance: 1.5
     loop_search_maximum_distance: 3.0
-    do_loop_closing: true
+    # 平台仿真采用运动学里程计（无漂移），而四居室等对称场景里相似房间
+    # 容易触发错误回环，把整张地图拉歪成重影/噪点；关闭回环闭合后仅保留
+    # 顺序扫描匹配约束，建图结果与真实几何严格一致。
+    do_loop_closing: false
     loop_match_minimum_chain_size: 10
     loop_match_maximum_variance_coarse: 3.0
     loop_match_minimum_response_coarse: 0.35

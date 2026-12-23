@@ -1,0 +1,85 @@
+<?xml version="1.0"?>
+<!--
+  go2 机身与虚拟坐标系
+  - 尺寸/质量/惯量取自官方 go2_description（const.xacro 与 robot.xacro）
+  - 平台 TF 约定：base_footprint（贴地）→ base_link（trunk 中心，供 Nav2 的
+    robot_base_frame: base_link 使用）→ base（官方 trunk 链路名）
+  - 官方 trunk 视觉网格文件在 go2_description 中名为 base.dae（xacro 里的
+    trunk.dae 在官方仓库并不存在），此处引用 base 网格与静态 URDF 一致
+  - 网格用 file://$(find go2_robot)/... 而不是官方原来的 package://：
+    Gazebo Classic 不解析 package:// 时渲染线程会卡死，相机/深度相机不出帧
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="go2_body">
+  <xacro:include filename="go2_const.xacro"/>
+
+  <!-- ========== 平台虚拟部件 ========== -->
+  <link name="base_footprint"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <!-- 站立高度：2*thigh_length*cos(stand_thigh) + foot_radius，脚底恰好落在 z=0 -->
+    <origin xyz="0 0 ${stand_height}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Nav2/slam 参数里的 robot_base_frame/base_link，与 trunk 同点 -->
+  <link name="base_link"/>
+
+  <joint name="base_link_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="base"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ========== 机身 trunk（官方 base 链路） ========== -->
+  <link name="base">
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+      <geometry>
+        <mesh filename="file://$(find go2_robot)/meshes/base.dae" scale="1 1 1"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+      <geometry>
+        <box size="${trunk_length} ${trunk_width} ${trunk_height}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin rpy="0 0 0" xyz="${trunk_com_x} ${trunk_com_y} ${trunk_com_z}"/>
+      <mass value="${trunk_mass}"/>
+      <inertia
+          ixx="${trunk_ixx}" ixy="${trunk_ixy}" ixz="${trunk_ixz}"
+          iyy="${trunk_iyy}" iyz="${trunk_iyz}"
+          izz="${trunk_izz}"/>
+    </inertial>
+  </link>
+
+  <!-- ========== IMU（官方安装点） ========== -->
+  <link name="imu_link">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+      <mass value="0.001"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0"/>
+      <geometry>
+        <box size="0.001 0.001 0.001"/>
+      </geometry>
+    </visual>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base"/>
+    <child link="imu_link"/>
+    <origin xyz="${imu_x} ${imu_y} ${imu_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ========== 四条腿（官方 leg 宏，顺序与命名同官方 robot.xacro） ========== -->
+  <xacro:leg name="FR" mirror="-1" mirror_dae="False" front_hind="1"  front_hind_dae="True"  />
+  <xacro:leg name="FL" mirror="1"  mirror_dae="True"  front_hind="1"  front_hind_dae="True"  />
+  <xacro:leg name="RR" mirror="-1" mirror_dae="False" front_hind="-1" front_hind_dae="False" />
+  <xacro:leg name="RL" mirror="1"  mirror_dae="True"  front_hind="-1" front_hind_dae="False" />
+
+</robot>

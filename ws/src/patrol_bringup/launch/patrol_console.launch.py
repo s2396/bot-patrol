@@ -1,6 +1,6 @@
 """启动巡检 Web 控制台。
 
-    ros2 launch patrol_bringup patrol_console.launch.py robot:=fishbot
+    ros2 launch patrol_bringup patrol_console.launch.py robot:=go2
     ros2 launch patrol_bringup patrol_console.launch.py port:=9090 use_sim_time:=false
 
 控制台本身不启动仿真/Nav2，需要时用页面上的「建图/导航」按钮，
@@ -56,7 +56,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
-        DeclareLaunchArgument('robot', default_value='fishbot',
+        DeclareLaunchArgument('robot', default_value='go2',
                               description='机器人 id（决定加载哪份 Robot Profile）'),
         DeclareLaunchArgument('robot_profile', default_value='',
                               description='显式指定档案路径，留空按 robot 自动发现'),

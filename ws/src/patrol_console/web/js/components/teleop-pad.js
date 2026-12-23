@@ -15,6 +15,8 @@ const KEYMAP = {
 
 export default {
   name: 'TeleopPad',
+  // bare：嵌入「建图步骤」时去掉外层卡片边框与标题
+  props: { bare: { type: Boolean, default: false } },
   setup() {
     const linearSpeed = ref(0.15);
     const angularSpeed = ref(0.6);
@@ -115,8 +117,8 @@ export default {
     };
   },
   template: `
-    <section class="card">
-      <div class="card-head">
+    <section class="card" :class="{ bare }">
+      <div class="card-head" v-if="!bare">
         <div class="head-text">
           <h3>遥控</h3>
           <p>按住方向键驱动，松手自动停车（也可用 W/A/S/D 或方向键）</p>

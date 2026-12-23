@@ -15,8 +15,8 @@ SCHEMA_VERSION = 1
 # 档案里必须存在的接口；tiers 只是给界面/校验用的分档
 REQUIRED_INTERFACES = ('base_frame', 'map_frame', 'navigate_to_pose')
 OPTIONAL_INTERFACES = ('odom', 'scan', 'imu', 'camera', 'camera_info',
-                       'map', 'costmap', 'plan', 'amcl_pose', 'initial_pose',
-                       'speech_service')
+                       'depth_points', 'map', 'costmap', 'plan', 'amcl_pose',
+                       'initial_pose', 'speech_service')
 
 
 class ProfileError(ValueError):

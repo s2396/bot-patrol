@@ -57,6 +57,10 @@
     <material>Gazebo/DarkGrey</material>
   </gazebo>
 
+  <gazebo reference="depth_camera_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
   <!-- ========== 激光雷达传感器 ========== -->
   <gazebo reference="laser_link">
     <sensor name="laser_sensor" type="ray">
@@ -159,6 +163,45 @@
         <!-- camera_name 决定话题前缀：/camera_sensor/image_raw、/camera_sensor/camera_info -->
         <camera_name>camera_sensor</camera_name>
         <frame_name>camera_optical_frame</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== 深度相机传感器（3D 建图用） ==========
+       与 RGB 相机共用 libgazebo_ros_camera.so，sensor 类型为 depth 时会额外发布
+       深度图与点云。分辨率取 320×240、5 Hz：点云量足够建图，又不拖慢仿真。
+       远裁剪 4 m 与控制台的 map3d_max_range 对应，再远的点会被丢弃。 -->
+  <gazebo reference="depth_camera_link">
+    <sensor name="depth_camera_sensor" type="depth">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>5</update_rate>
+      <pose>0 0 0 0 0 0</pose>
+      <camera name="depth_camera">
+        <horizontal_fov>1.2</horizontal_fov>
+        <image>
+          <width>320</width>
+          <height>240</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.3</near>
+          <far>4.0</far>
+        </clip>
+      </camera>
+      <plugin name="depth_camera_plugin" filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/image:=depth_camera/image_raw</remapping>
+          <remapping>~/depth_image:=depth_camera/depth_image</remapping>
+          <remapping>~/points:=depth_camera/points</remapping>
+          <remapping>~/camera_info:=depth_camera/camera_info</remapping>
+        </ros>
+        <camera_name>depth_camera</camera_name>
+        <frame_name>depth_camera_optical_frame</frame_name>
+        <min_depth>0.3</min_depth>
+        <max_depth>4.0</max_depth>
+        <hack_baseline>0.0</hack_baseline>
       </plugin>
     </sensor>
   </gazebo>

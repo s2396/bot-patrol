@@ -1,0 +1,83 @@
+# go2 机器人档案（Robot Profile）
+#
+# 模型基于宇树官方 go2_description（unitreerobotics/unitree_ros，BSD-3-Clause）；
+# 平台仿真里没有四足步态控制器，腿部固定为站立姿态、由 planar_move 按 /cmd_vel
+# 运动学驱动（真机/步态仿真见 urdf/go2.urdf.xacro 的 fixed_legs 参数）。
+#
+# 平台通过约定发现本文件：包名以 `_robot` 结尾，且 share/<包名>/config/robot_profile.yaml 存在。
+# 平台只依赖下面这些声明，不识别任何“底盘类型”；换机器人 = 换一份档案 + 一个包。
+schema: 1
+id: go2
+label: "Go2 四足（官方模型 · 运动学驱动）"
+package: go2_robot
+description_package: go2_robot
+
+# 平台启动编排（robot.launch.py 与 console 都从这里取）
+bringup:
+  gazebo: patrol_bringup/gazebo.launch.py
+  nav2: patrol_bringup/nav2.launch.py
+  slam: patrol_bringup/slam.launch.py
+
+# 场地属于平台：world 文件在 patrol_bringup/world 下。
+# 当前借用 4×4m 房间验证链路；需要别的场地用 world:=<name> 覆盖。
+world:
+  package: patrol_bringup
+  path: world/fishbot_world.world
+
+# 运动接口：平台只关心“指令入口/语义坐标系/限速/是否全向”，不关心底盘形态
+motion:
+  command: /cmd_vel
+  reference_frame: base_footprint
+  holonomic: true
+  max_linear: 0.5
+  max_angular: 1.2
+  # 真机在此声明适配节点；仿真为空
+  adapter: []
+
+# 标准接口 → 该机器人实际名字
+interfaces:
+  base_frame: base_footprint
+  map_frame: map
+  odom_frame: odom
+  map: /map
+  odom: /odom
+  scan: /scan
+  imu: /imu
+  camera: /camera_sensor/image_raw
+  camera_info: /camera_sensor/camera_info
+  # 3D 建图：深度点云（可选；缺失时平台退回 2D 激光）
+  depth_points: /depth_camera/points
+  depth_frame: depth_camera_optical_frame
+  scan_frame: laser_link
+  costmap: /global_costmap/costmap
+  plan: /plan
+  amcl_pose: /amcl_pose
+  initial_pose: /initialpose
+  navigate_to_pose: /navigate_to_pose
+  speech_service: /speech_text
+
+# 机器人专属参数（只含调参，不含 frame 与话题名）
+params:
+  nav2:
+    package: go2_robot
+    path: params/nav2_params.yaml
+  slam:
+    package: patrol_bringup
+    path: config/slam_params.yaml
+
+# 出厂地图：暂无（建图后把产物放进 map/ 再声明）
+# 没有 factory_map 时 nav:=true 必须显式传 map:=<地图.yaml>
+
+# 仿真相关（真机档案可整段省略）
+sim:
+  model: go2
+  model_path:
+    package: go2_robot
+    path: urdf/go2.urdf.xacro
+  spawn: {x: 0.0, y: 0.0, z: 0.005, yaw: 0.0}
+  home: {x: 0.0, y: 0.0, z: 0.005, yaw: 0.0}
+
+# 能力档位：必需项缺失则禁止建图/导航，可选项缺失只禁用对应功能
+tiers:
+  required: [scan, odom, map_frame, navigate_to_pose]
+  optional: [imu, camera, depth_points, costmap, plan]

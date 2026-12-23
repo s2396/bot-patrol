@@ -7,6 +7,7 @@
 | 模块 | 能力 |
 |---|---|
 | 建图 | 一键启动仿真 + `slam_toolbox` 在线异步建图，网页实时看地图生长，随时存图 |
+| 3D 建图 | 深度相机点云按 SLAM 位姿累积成彩色体素地图（无深度相机自动退回 2D 激光），WebGL 实时预览，可存 PLY 并回放 |
 | 地图库 | 浏览 / 预览 / 加载 / 删除地图，内置栅格笔刷编辑器（擦除、补墙）可改完另存 |
 | 导航 | 地图上点选目标点、拖拽设初始位姿、切换全局规划器、清代价地图、一键回原点 |
 | 巡检 | 可视化编排多条巡检路线，支持循环、单点停留、失败策略；执行中显示进度，可跳过当前点 |
@@ -24,7 +25,7 @@
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │        浏览器：Vue 3 单页控制台  http://<host>:8080              │
-│   建图 │ 地图库 │ 导航 │ 巡检 │ 巡检图像 │ 监控 │ 设置          │
+│   建图 │ 3D 建图 │ 地图库 │ 导航 │ 巡检 │ 巡检图像 │ 监控 │ 设置│
 └───────────────────────────┬────────────────────────────────────┘
                             │  HTTP REST / SSE 事件流 / MJPEG
 ┌───────────────────────────▼────────────────────────────────────┐
@@ -77,6 +78,7 @@ bot/
 │               └── fishbot_robot/ 机器人包：URDF/Xacro、rviz、出厂地图、
 │                                 nav2_params、config/robot_profile.yaml
 ├── maps/                          运行时地图库（yaml + pgm）
+├── maps3d/                        运行时 3D 地图库（PLY 点云）
 ├── routes/                        运行时巡检路线
 ├── patrol_images/                 巡检现场照片
 └── logs/                          各 launch 的运行日志
@@ -131,6 +133,7 @@ ros2 launch patrol_bringup patrol_console.launch.py
 浏览器打开 **http://localhost:8080**，然后按四步走完整个流程：
 
 1. **建图** → 点「启动仿真」，机器人出现在 Gazebo 的 4×4 房间中；再点「开始建图」（`slam_toolbox` 启动），用键盘遥控 `/cmd_vel` 或页面遥控走一圈，右侧地图实时生长。
+   - 想看三维效果就进「3D 建图」页：同一套建图进程下，深度相机点云会按位姿实时铺开，可切「真彩 / 高程」着色，右上角可保存为 PLY，并在「3D 地图库」里回放或下载。
 2. **保存地图** → 建完点「保存地图」生成 `~/bot/maps/<名字>.{yaml,pgm}`；到「地图库」点该图「加载」，它同时成为 Nav2 的导航地图。
 3. **导航** → 在「导航」页拖拽设定初始位姿（或用 AMCL 位姿），再设目标点试跑；可切换 `navfn / navfn_astar / smac / theta` 规划器。
 4. **巡检** → 在「巡检」页新建路线，逐个点「记录当前位姿」添加巡检点（可写每个点的播报文本），设置循环 / 停留时间 / 失败策略后「开始巡检」。巡检过程中每到一个点自动播报并拍照，「巡检图像」页可查看归档结果。
@@ -240,6 +243,7 @@ patrol_points:
 | 页面 | 文件 | 核心功能 |
 |---|---|---|
 | 建图 | `web/js/pages/mapping.js` | 启停仿真/建图、地图实时预览、摄像头、遥控、存图、回原点 |
+| 3D 建图 | `web/js/pages/mapping3d.js` + `components/viewer3d.js` | 深度点云实时预览（原生 WebGL，旋转/平移/缩放）、真彩/高程着色、跟随机器人、清空、保存 PLY、3D 地图库回放/下载/删除 |
 | 地图库 | `web/js/pages/maps.js` | 列表/搜索/预览/加载/删除，栅格编辑器另存 |
 | 导航 | `web/js/pages/navigation.js` | 设初始位姿与目标、取消、切规划器、清代价地图 |
 | 巡检 | `web/js/pages/patrol.js` | 路线与点位增删改、执行/停止/跳过、进度、手动播报 |
@@ -255,6 +259,7 @@ patrol_points:
 |---|---|
 | 状态 | `GET /api/v1/status`、`GET /api/v1/events`（SSE） |
 | 建图 | `POST /api/v1/mode`（`mapping`/`navigation`/`stop`）、`POST /api/v1/map/save`、`POST /api/v1/map/live`、`GET /api/v1/map[/image]` |
+| 3D 建图 | `GET /api/v1/map3d`、`GET /api/v1/map3d/cloud`（P3DM 二进制）、`POST /api/v1/map3d/{reset,save}`、`GET /api/v1/map3d/library`、`GET /api/v1/map3d/library/<name>/{cloud,file}`、`DELETE /api/v1/map3d/library/<name>` |
 | 地图库 | `GET /api/v1/maps`、`GET /api/v1/maps/<name>/image`、`POST /api/v1/maps/load`、`POST /api/v1/maps/save-as`、`DELETE /api/v1/maps/<name>` |
 | 导航 | `POST|DELETE /api/v1/goal`、`POST /api/v1/localization`、`POST /api/v1/planner`、`POST /api/v1/costmap/clear` |
 | 巡检 | `POST /api/v1/patrol/{start,stop,skip}`、`GET /api/v1/patrol/status` |
@@ -303,6 +308,7 @@ navigate_action: ''
 | 目录 | 内容 |
 |---|---|
 | `~/bot/maps` | 地图库，`<name>.yaml` + `<name>.pgm` |
+| `~/bot/maps3d` | 3D 地图库，`<name>.ply`（带颜色点云） |
 | `~/bot/routes` | 巡检路线，每条 `<name>.yaml`（原子写入，带注释头） |
 | `~/bot/patrol_images` | 巡检照片 `序号_点位_时间戳.jpg` |
 | `~/bot/logs` | `simulation.log` / `mapping.log` / `navigation.log` |
@@ -317,6 +323,34 @@ navigate_action: ''
 - **没有声音**：未安装 `espeak-ng`/`espeak`/`spd-say`，语音服务会自动降级，巡检与拍照不受影响。
 - **巡检每次都从第一个点开始**：路线 `loop: false` 表示跑完一轮即结束；照片序号会延续，便于长期留档。
 - **改了前端没生效**：用 `--symlink-install` 编译并对浏览器做强刷（Ctrl+F5）。
+- **3D 点云不增长**：3D 建图依赖 `map → 传感器` 的 TF，要先「开始建图」（或导航模式）让 SLAM/AMCL 发布位姿；点云来源显示「深度相机」说明走的是深度点云，显示「激光雷达」说明该机器人档案没配 `interfaces.depth_points`，退回了 2D 激光兜底。
+
+## 接入宇树 Go2（仿真）
+
+平台按 Robot Profile 驱动，**代码不区分机型**。仓库里已按约定建好 `ws/src/robots/go2/go2_robot`，模型资料取自宇树官方 [unitree_ros](https://github.com/unitreerobotics/unitree_ros) 的 `robots/go2_description`（commit `42af0795`，BSD-3-Clause，见包内 `LICENSE.unitree`）：
+
+- 保留官方网格、质量/惯量、12 个腿部关节限位，以及官方 IMU / 前视相机安装点。
+- 平台当前没有四足步态控制器：腿部默认按站立姿态固定（`xacro` 参数 `fixed_legs:=true`），整机由 `libgazebo_ros_planar_move.so` 按 `/cmd_vel` 运动学驱动并发布 `/odom`；`go2.urdf.xacro fixed_legs:=false` 可恢复官方 revolute 关节，供之后接 ros2_control / 步态控制器。
+- 网格在 xacro 里用 `file://$(find go2_robot)/meshes/*.dae` 引用（Gazebo Classic 直接给 `package://` 网格 URI 时渲染线程会卡死，相机/深度相机不出帧）。
+- 档案声明 `scan: /scan`、`depth_points: /depth_camera/points`、`depth_frame: depth_camera_optical_frame`；暂无出厂地图，`nav:=true` 需显式传 `map:=`。
+
+```bash
+ros2 launch patrol_bringup robot.launch.py robot:=go2 slam:=true          # 建图
+ros2 launch patrol_bringup robot.launch.py robot:=go2 nav:=true map:=/abs/path/map.yaml
+```
+
+换成其他 Go2 仿真（例如自带 3D 雷达的官方 SDK 仿真）时，只需在自己的 `go2_robot/config/robot_profile.yaml` 里声明实际话题，控制台无需改动：
+
+```yaml
+interfaces:
+  scan: /scan                         # 2D 激光，提供位姿（slam_toolbox）与兜底点云
+  # 仿真里的深度相机 / 3D 雷达点云（sensor_msgs/PointCloud2，含 x/y/z，可选 rgb 或 r/g/b）
+  depth_points: /camera/depth/points  # 以该仿真实际话题名为准
+  depth_frame: camera_depth_optical_frame
+```
+
+- 点云按 `header.frame_id` 查 TF 变换到 `map`，话题名只认档案，支持深度相机、3D 激光任何 PointCloud2。
+- Go2 的仿真若只提供 3D 雷达、没有 2D `/scan`，当前版本还没有配套的 3D SLAM 位姿源（`map→odom` 仍需 `slam_toolbox`/AMCL），此时 3D 页会提示等待 TF。
 
 ## 许可
 

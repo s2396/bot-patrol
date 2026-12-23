@@ -11,6 +11,7 @@ import time
 import yaml
 
 from .map_utils import MapManager
+from .mapping3d import encode_cloud, read_ply, write_ply
 from .runner import PatrolRunner
 from .store import RouteStore
 
@@ -25,13 +26,16 @@ APP_VERSION = '1.0.0'
 class ConsoleApp:
     def __init__(self, gateway, web_dir, routes_dir,
                  builtin_points_file='', images_dir='~/bot/patrol_images',
-                 map_yaml='', maps_dir='~/bot/maps'):
+                 map_yaml='', maps_dir='~/bot/maps',
+                 maps3d_dir='~/bot/maps3d'):
         self.gateway = gateway
         self.web_dir = os.path.abspath(os.path.expanduser(web_dir))
         self.images_dir = os.path.abspath(os.path.expanduser(images_dir))
         self.maps_dir = os.path.abspath(os.path.expanduser(maps_dir))
+        self.maps3d_dir = os.path.abspath(os.path.expanduser(maps3d_dir))
         os.makedirs(self.images_dir, exist_ok=True)
         os.makedirs(self.maps_dir, exist_ok=True)
+        os.makedirs(self.maps3d_dir, exist_ok=True)
 
         self.store = RouteStore(routes_dir, builtin_points_file)
         self.map = MapManager()
@@ -247,8 +251,11 @@ class ConsoleApp:
             self.reset_live_map()
         return result
 
-    def start_simulation(self, gui=True):
-        return self.gateway.start_simulation(gui=gui)
+    def list_worlds(self):
+        return self.gateway.list_worlds()
+
+    def start_simulation(self, gui=True, world=''):
+        return self.gateway.start_simulation(gui=gui, world=world)
 
     def reset_to_home(self):
         return self.gateway.reset_to_home()
@@ -461,7 +468,127 @@ class ConsoleApp:
         if active:
             self.map.clear()
             self.map_error = '当前地图已删除'
+            if os.path.abspath(
+                    getattr(self.gateway, 'nav_map', '') or '') == \
+                    os.path.abspath(path):
+                self.gateway.set_navigation_map('')
         return removed
+
+    # ==================== 3D 建图 ====================
+    def map3d_info(self):
+        return self.gateway.cloud.info()
+
+    def map3d_cloud(self, max_points=120000):
+        """当前点云的二进制快照；空图也返回合法的 0 点数据。"""
+        limit = max(1000, min(int(max_points), 400000))
+        xyz, colors = self.gateway.cloud.snapshot(limit)
+        return (encode_cloud(xyz, colors, self.gateway.cloud.voxels.voxel),
+                self.gateway.cloud.version)
+
+    def map3d_frame(self, max_points=100000):
+        """建图实时帧（P3DF）：点云 + 当前扫描 + 轨迹，一次取回。"""
+        limit = max(1000, min(int(max_points), 400000))
+        return self.gateway.cloud.frame_bytes(limit)
+
+    def reset_map3d(self):
+        self.gateway.cloud.reset()
+        self.gateway.get_logger().info('3D 点云已清空')
+        return True, '3D 点云已清空'
+
+    def _map3d_path(self, name):
+        """把名字解析成 maps3d_dir 下的 ply，禁止路径穿越。"""
+        name = os.path.basename(str(name or '').strip())
+        if not name or name.startswith('.'):
+            raise ValueError('非法的 3D 地图名')
+        if not name.lower().endswith('.ply'):
+            name = f'{name}.ply'
+        return os.path.join(self.maps3d_dir, name)
+
+    @staticmethod
+    def _ply_point_count(path):
+        """只读文件头拿点数，不必把几 MB 的点云整个载入。"""
+        try:
+            with open(path, 'rb') as fp:
+                head = fp.read(2048).decode('ascii', errors='replace')
+            for line in head.splitlines():
+                if line.startswith('element vertex'):
+                    return int(line.split()[-1])
+        except (OSError, ValueError, IndexError):
+            return 0
+        return 0
+
+    def _map3d_summary(self, path):
+        stat = os.stat(path)
+        return {
+            'name': os.path.splitext(os.path.basename(path))[0],
+            'file': os.path.basename(path),
+            'points': self._ply_point_count(path),
+            'size': stat.st_size,
+            'mtime': int(stat.st_mtime),
+            'time': time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime)),
+        }
+
+    def list_maps3d(self):
+        try:
+            names = sorted(os.listdir(self.maps3d_dir))
+        except OSError:
+            return []
+        items = []
+        for name in names:
+            path = os.path.join(self.maps3d_dir, name)
+            if (not name.lower().endswith('.ply') or name.startswith('.')
+                    or not os.path.isfile(path)):
+                continue
+            try:
+                items.append(self._map3d_summary(path))
+            except OSError:
+                continue
+        items.sort(key=lambda item: item['mtime'], reverse=True)
+        return items
+
+    def save_map3d(self, name):
+        xyz, colors = self.gateway.cloud.snapshot()
+        if xyz.shape[0] == 0:
+            raise ValueError('当前没有 3D 点云：先启动仿真与建图，让机器人走一圈')
+        raw_name = str(name or '').strip()
+        safe = ''.join(char for char in raw_name if char.isalnum() or char in '-_')
+        if raw_name and not safe:
+            raise ValueError('3D 地图名只能是字母、数字、下划线与短横线')
+        safe = safe or time.strftime('map3d_%Y%m%d_%H%M%S')
+        path = self._map3d_path(safe)
+        if os.path.exists(path):
+            raise FileExistsError(f'3D 地图已存在：{safe}，换一个名字再保存')
+        profile = self.gateway.profile
+        write_ply(
+            path, xyz, colors,
+            comments=('patrol_console 3d map',
+                      f'robot {profile.id or self.gateway.robot_id}',
+                      f'voxel {self.gateway.cloud.voxels.voxel}',
+                      f'saved {time.strftime("%Y-%m-%d %H:%M:%S")}'))
+        self.gateway.get_logger().info(f'3D 地图已保存：{path}')
+        return self._map3d_summary(path)
+
+    def load_map3d(self, name):
+        path = self._map3d_path(name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f'3D 地图不存在：{name}')
+        xyz, colors, _ = read_ply(path)
+        return encode_cloud(xyz, colors, self.gateway.cloud.voxels.voxel), \
+            os.path.getmtime(path)
+
+    def map3d_file(self, name):
+        path = self._map3d_path(name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f'3D 地图不存在：{name}')
+        return path
+
+    def delete_map3d(self, name):
+        path = self._map3d_path(name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f'3D 地图不存在：{name}')
+        os.remove(path)
+        self.gateway.get_logger().info(f'3D 地图已删除：{path}')
+        return os.path.basename(path)
 
     # ==================== 监控 / 设置 ====================
     @staticmethod
@@ -511,9 +638,11 @@ class ConsoleApp:
                 'maps': self.maps_dir,
                 'routes': self.store.routes_dir,
                 'images': self.images_dir,
+                'maps3d': self.maps3d_dir,
             },
             'counts': {
                 'maps': len(self.list_maps()),
+                'maps3d': len(self.list_maps3d()),
                 'routes': len(self.store.list_routes()),
                 'images': self._count_images(),
             },

@@ -107,6 +107,26 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 return self._png()
             if path == '/api/v1/costmap/image':
                 return self._costmap_png()
+            if path == '/api/v1/map3d':
+                return self._send_json(self.app.map3d_info())
+            if path == '/api/v1/map3d/cloud':
+                limit = int(query.get('max', ['120000'])[0])
+                return self._cloud_binary(self.app.map3d_cloud(limit))
+            if path == '/api/v1/map3d/frame':
+                limit = int(query.get('max', ['100000'])[0])
+                return self._cloud_binary(self.app.map3d_frame(limit))
+            if path == '/api/v1/map3d/library':
+                return self._send_json({'maps': self.app.list_maps3d()})
+            match = re.match(
+                r'^/api/v1/map3d/library/([^/]+)/(cloud|file)$', path)
+            if match:
+                name = unquote(match.group(1))
+                if match.group(2) == 'cloud':
+                    return self._cloud_binary(self.app.load_map3d(name))
+                return self._ply_file(name)
+
+            if path == '/api/v1/worlds':
+                return self._send_json({'worlds': self.app.list_worlds()})
             if path == '/api/v1/maps':
                 return self._send_json({'maps': self.app.list_maps()})
 
@@ -162,6 +182,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 if not ok:
                     return self._fail(message, 500)
                 self.app.reload_map(yaml_path)
+                self.app.gateway.set_navigation_map(yaml_path)
                 return self._ok(message, yaml=yaml_path,
                                 map=self.app.map_meta())
 
@@ -227,7 +248,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     ok, message = self.app.stop_simulation()
                 else:
                     ok, message = self.app.start_simulation(
-                        gui=bool(body.get('gui', True)))
+                        gui=bool(body.get('gui', True)),
+                        world=str(body.get('world', '') or ''))
                 return self._ok(message) if ok else self._fail(message)
 
             if path == '/api/v1/mode':
@@ -268,6 +290,13 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     body.get('image'))
                 return self._ok(
                     f'已另存为新地图：{summary["name"]}', map=summary)
+
+            if path == '/api/v1/map3d/reset':
+                ok, message = self.app.reset_map3d()
+                return self._ok(message) if ok else self._fail(message)
+            if path == '/api/v1/map3d/save':
+                summary = self.app.save_map3d(body.get('name', ''))
+                return self._ok(f'3D 地图已保存：{summary["name"]}', map=summary)
 
             match = re.match(r'^/api/v1/routes/([^/]+)/points$', path)
             if match:
@@ -337,6 +366,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 ok = self.app.gateway.cancel_goal()
                 return self._ok('已请求取消导航') if ok else self._fail('没有可取消的导航')
 
+            match = re.match(r'^/api/v1/map3d/library/([^/]+)$', path)
+            if match:
+                removed = self.app.delete_map3d(unquote(match.group(1)))
+                return self._ok(f'已删除 3D 地图：{removed}')
+
             match = re.match(r'^/api/v1/maps/([^/]+)$', path)
             if match:
                 name = unquote(match.group(1))
@@ -397,6 +431,31 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(png)
+
+    def _cloud_binary(self, payload):
+        """点云二进制（P3DM）：payload 为 (bytes, 版本号)。"""
+        body, version = payload
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Map-Version', str(version))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _ply_file(self, name):
+        """以附件形式下发 PLY，供浏览器下载。"""
+        path = self.app.map3d_file(name)
+        with open(path, 'rb') as fp:
+            body = fp.read()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Disposition',
+                         f'attachment; filename="{os.path.basename(path)}"')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
 
     def _map_png(self, name):
         """返回指定地图的原始图像（地图编辑器加载用）。"""

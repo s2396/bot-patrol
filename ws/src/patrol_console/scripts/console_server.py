@@ -54,6 +54,7 @@ def main(argv=None):
             images_dir=gateway.images_dir,
             map_yaml=gateway.map_yaml,
             maps_dir=gateway.map_save_dir,
+            maps3d_dir=gateway.maps3d_dir,
         )
 
         executor = SingleThreadedExecutor()

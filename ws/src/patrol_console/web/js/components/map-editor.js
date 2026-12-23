@@ -79,7 +79,7 @@ export default {
       const dpr = window.devicePixelRatio || 1;
       const ctx = el.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = '#05070b';
+      ctx.fillStyle = '#0a0e14';
       ctx.fillRect(0, 0, el.width, el.height);
       if (!work) return;
 
@@ -90,10 +90,10 @@ export default {
       ctx.drawImage(work, 0, 0);
 
       if (hover) {
-        const colors = { free: '#35d07f', wall: '#ff6b5e' };
+        const colors = { free: '#3ddc97', wall: '#ff5c5c' };
         ctx.beginPath();
         ctx.arc(hover.x, hover.y, Math.max(1, brush.value), 0, Math.PI * 2);
-        ctx.strokeStyle = colors[tool.value] || '#4f8cff';
+        ctx.strokeStyle = colors[tool.value] || '#2ee6d6';
         ctx.lineWidth = 1 / view.scale;
         ctx.stroke();
       }

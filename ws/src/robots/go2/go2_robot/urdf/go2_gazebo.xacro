@@ -1,0 +1,213 @@
+<?xml version="1.0"?>
+<!--
+  go2 的 Gazebo 扩展：运动学平面移动插件 + 传感器插件
+  - planar_move：按 /cmd_vel 平移机身并发布 /odom 与 odom→base_footprint TF。
+    平台当前没有四足步态控制器，腿部在 go2_leg.xacro 里以站立姿态固定，
+    整个模型作为刚体被运动学驱动；摩擦参数按官方 gazebo.xacro 的取值量级设置
+    （官方 kp=1e6 在 2ms 步长下易发散，这里不写 kp/kd）。
+  - 传感器插件沿用平台话题：/scan /imu /camera_sensor/* /depth_camera/*
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="go2_gazebo">
+  <xacro:include filename="go2_const.xacro"/>
+
+  <!-- ========== 摩擦系数 ==========
+       官方模型是物理驱动（trunk 0.2 / 腿 0.2 / 足端 0.6），但本平台仿真用
+       planar_move 运动学平移机身：若足端有摩擦，移动时脚底拖地被地面反作用力
+       掀翻（实测前进几米后机体俯仰 69°、下沉到 0.19m）。
+       运动学驱动不需要抓地力，因此足端和腿部碰撞体统一给零摩擦。 -->
+  <gazebo reference="base">
+    <mu1>0.05</mu1>
+    <mu2>0.05</mu2>
+  </gazebo>
+
+  <!-- 机身/腿部外观直接用官方 DAE 网格自带的材质，不覆盖颜色 -->
+
+  <xacro:macro name="zero_friction" params="link">
+    <gazebo reference="${link}">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:zero_friction link="FL_hip"/>
+  <xacro:zero_friction link="FL_thigh"/>
+  <xacro:zero_friction link="FL_calf"/>
+  <xacro:zero_friction link="FL_foot"/>
+  <xacro:zero_friction link="FR_hip"/>
+  <xacro:zero_friction link="FR_thigh"/>
+  <xacro:zero_friction link="FR_calf"/>
+  <xacro:zero_friction link="FR_foot"/>
+  <xacro:zero_friction link="RL_hip"/>
+  <xacro:zero_friction link="RL_thigh"/>
+  <xacro:zero_friction link="RL_calf"/>
+  <xacro:zero_friction link="RL_foot"/>
+  <xacro:zero_friction link="RR_hip"/>
+  <xacro:zero_friction link="RR_thigh"/>
+  <xacro:zero_friction link="RR_calf"/>
+  <xacro:zero_friction link="RR_foot"/>
+
+  <gazebo reference="laser_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
+  <gazebo reference="camera_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
+  <gazebo reference="depth_camera_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
+  <!-- ========== 2D 激光雷达传感器 ========== -->
+  <gazebo reference="laser_link">
+    <sensor name="laser_sensor" type="ray">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>10</update_rate>
+      <pose>0 0 0 0 0 0</pose>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <!-- 与 slam_params.yaml 的 0.15 / 8.0 对齐 -->
+          <min>0.12</min>
+          <max>8.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </ray>
+      <plugin name="laserscan" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <remapping>~/out:=scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>laser_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== IMU 传感器 ========== -->
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>100</update_rate>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=imu</remapping>
+        </ros>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+        <frame_name>imu_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== RGB 相机传感器 ========== -->
+  <gazebo reference="camera_link">
+    <sensor name="camera_sensor" type="camera">
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <update_rate>30</update_rate>
+      <pose>0 0 0 0 0 0</pose>
+      <camera name="camera">
+        <horizontal_fov>1.047</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>8.0</far>
+        </clip>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.007</stddev>
+        </noise>
+      </camera>
+      <plugin name="camera_plugin" filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/</namespace>
+        </ros>
+        <camera_name>camera_sensor</camera_name>
+        <frame_name>camera_optical_frame</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== 深度相机传感器（3D 建图用） ========== -->
+  <gazebo reference="depth_camera_link">
+    <sensor name="depth_camera_sensor" type="depth">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>5</update_rate>
+      <pose>0 0 0 0 0 0</pose>
+      <camera name="depth_camera">
+        <horizontal_fov>1.2</horizontal_fov>
+        <image>
+          <width>320</width>
+          <height>240</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.3</near>
+          <far>4.0</far>
+        </clip>
+      </camera>
+      <plugin name="depth_camera_plugin" filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/image:=depth_camera/image_raw</remapping>
+          <remapping>~/depth_image:=depth_camera/depth_image</remapping>
+          <remapping>~/points:=depth_camera/points</remapping>
+          <remapping>~/camera_info:=depth_camera/camera_info</remapping>
+        </ros>
+        <camera_name>depth_camera</camera_name>
+        <frame_name>depth_camera_optical_frame</frame_name>
+        <min_depth>0.3</min_depth>
+        <max_depth>4.0</max_depth>
+        <hack_baseline>0.0</hack_baseline>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== 平面运动插件（运动学驱动） ========== -->
+  <gazebo>
+    <plugin name="planar_move" filename="libgazebo_ros_planar_move.so">
+      <ros>
+        <namespace>/</namespace>
+      </ros>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>true</publish_odom_tf>
+      <update_rate>30</update_rate>
+      <publish_rate>30</publish_rate>
+    </plugin>
+  </gazebo>
+
+</robot>

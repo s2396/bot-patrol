@@ -14,7 +14,7 @@ console_gateway:
     web_dir: ''
 
     # ---------- 机器人档案 ----------
-    robot: fishbot
+    robot: go2
     # 留空按 robot 自动发现；也可写绝对路径
     robot_profile: ''
 
@@ -31,6 +31,24 @@ console_gateway:
     navigate_action: ''
     initial_pose_topic: ''
     amcl_pose_topic: ''
+
+    # ---------- 3D 建图（留空取档案） ----------
+    depth_points_topic: ''
+    depth_frame: ''
+    scan_topic: ''
+    scan_frame: ''
+    # 体素边长（米）：越小越精细，点数也越多
+    map3d_voxel: 0.03
+    # 深度点参与累积的最大距离（米）
+    map3d_max_range: 3.0
+    # 两帧之间的最小间隔（秒）
+    map3d_min_interval: 0.3
+    # 点云体素上限，超过后不再新增体素
+    map3d_max_voxels: 400000
+    # 有效障碍物高度带（map 坐标系，米）：低于 min_z 的地面/机腹点、
+    # 高于 max_z 的超高杂点都会丢弃
+    map3d_min_z: 0.08
+    map3d_max_z: 2.5
 
     # ---------- 巡检 / 导航行为 ----------
     enable_speech: true
@@ -54,6 +72,7 @@ console_gateway:
     routes_dir: ''
     images_dir: ''
     map_save_dir: ''
+    maps3d_dir: ''
     launch_log_dir: ''
 
     # ---------- 机器人资产与参数（留空取档案） ----------

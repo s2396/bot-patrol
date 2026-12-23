@@ -93,4 +93,42 @@
     <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
   </joint>
 
+  <!-- ========== 深度相机（3D 建图用，装在 RGB 相机正上方） ========== -->
+  <xacro:property name="depth_camera_size" value="0.025"/>
+  <xacro:property name="depth_camera_mass" value="0.02"/>
+  <xacro:property name="depth_camera_z" value="${camera_z + 0.035}"/>
+
+  <link name="depth_camera_link">
+    <xacro:inertia_box m="${depth_camera_mass}" x="${depth_camera_size}" y="${depth_camera_size}" z="${depth_camera_size}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${depth_camera_size} ${depth_camera_size} ${depth_camera_size}"/>
+      </geometry>
+      <material name="sensor_gray">
+        <color rgba="${color_sensor}"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${depth_camera_size} ${depth_camera_size} ${depth_camera_size}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="depth_camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="depth_camera_link"/>
+    <origin xyz="${camera_x} 0 ${depth_camera_z}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="depth_camera_optical_frame"/>
+
+  <joint name="depth_camera_optical_joint" type="fixed">
+    <parent link="depth_camera_link"/>
+    <child link="depth_camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+  </joint>
+
 </robot>

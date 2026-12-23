@@ -221,10 +221,10 @@ export default {
               </button>
             </div>
           </div>
-          <div class="map-body">
-            <MapCanvas :tool="state.tool" :draft="draftPreview"
-                       :show-cost="state.layers.cost" :show-plan="state.layers.plan"
-                       @pick="pick" />
+          <div class="map-body-wrap">
+            <DualMap :tool="state.tool" :draft="draftPreview"
+                     :show-cost="state.layers.cost" :show-plan="state.layers.plan"
+                     @pick="pick" />
           </div>
           <div class="legend">
             <span><i class="swatch point"></i>巡检点</span>

@@ -154,10 +154,10 @@ export default {
               </button>
             </div>
           </div>
-          <div class="map-body">
-            <MapCanvas :tool="state.tool" :draft="posePreview"
-                       :show-cost="state.layers.cost" :show-plan="state.layers.plan"
-                       @pick="pick" />
+          <div class="map-body-wrap">
+            <DualMap :tool="state.tool" :draft="posePreview"
+                     :show-cost="state.layers.cost" :show-plan="state.layers.plan"
+                     @pick="pick" />
           </div>
           <div class="legend">
             <span><i class="swatch goal"></i>导航目标</span>

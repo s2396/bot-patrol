@@ -4,6 +4,7 @@ const { reactive, computed } = Vue;
 const THEME_KEY = 'fishbot-console-theme';
 const PAGE_KEY = 'fishbot-console-page';
 const LAYERS_KEY = 'fishbot-console-layers';
+const WORLD_KEY = 'fishbot-console-world';
 
 /** 地图图层开关（代价地图/全局路线）跨页面、跨刷新都保持 */
 function readLayers() {
@@ -16,7 +17,7 @@ function readLayers() {
 }
 
 export const PAGES = [
-  { id: 'mapping', name: '建图', icon: 'map', desc: '启动仿真与 SLAM，实时查看地图增长' },
+  { id: 'mapping', name: '建图', icon: 'map', desc: '选择仿真场景，实时 3D 建图并保存 2D + 3D 地图' },
   { id: 'maps', name: '地图库', icon: 'layers', desc: '浏览、预览与清理已保存的地图' },
   { id: 'navigation', name: '导航', icon: 'navigation', desc: '在地图上设置初始位姿与导航目标' },
   { id: 'patrol', name: '巡检', icon: 'route', desc: '编辑巡检路线、执行任务与查看结果' },
@@ -34,6 +35,9 @@ export const state = reactive({
   route: null,
   images: [],
   maps: [],
+  maps3d: [],
+  worlds: [],
+  selectedWorld: localStorage.getItem(WORLD_KEY) || '',
   monitor: null,
   settings: null,
   busy: {},
@@ -57,6 +61,9 @@ export const mapMeta = computed(() => (state.status && state.status.map) || {});
 export const robot = computed(() => (state.status && state.status.robot) || {});
 
 export const patrol = computed(() => (state.status && state.status.patrol) || {});
+
+/** 3D 点云摘要（体素数/来源/范围），由 SSE 每秒刷新 */
+export const map3d = computed(() => (robot.value && robot.value.map3d) || {});
 
 export function setPage(id) {
   if (!PAGES.some((item) => item.id === id)) return;
@@ -321,14 +328,39 @@ export async function clearCostmaps() {
 }
 
 // ==================== 仿真 / 模式 ====================
-export async function toggleSimulation() {
+export function setSelectedWorld(file) {
+  state.selectedWorld = String(file || '');
+  localStorage.setItem(WORLD_KEY, state.selectedWorld);
+}
+
+export async function listWorlds() {
+  return run('worlds', async () => {
+    const data = await api('/api/v1/worlds');
+    state.worlds = data.worlds || [];
+    if (!state.worlds.some((item) => item.file === state.selectedWorld)) {
+      const active = state.worlds.find((item) => item.active);
+      const fallback = active ? active.file : (
+        state.worlds[0] ? state.worlds[0].file : '');
+      if (fallback) setSelectedWorld(fallback);
+    }
+    return state.worlds;
+  });
+}
+
+export async function toggleSimulation(world = '') {
   const running = !!robot.value.sim_running;
   return run('sim', async () => {
-    const data = await api('/api/v1/simulation', {
-      method: 'POST',
-      body: running ? { action: 'stop' } : { action: 'start', gui: true },
-    });
+    const body = running ? { action: 'stop' } : { action: 'start', gui: true };
+    const choice = typeof world === 'string' && world
+      ? world : state.selectedWorld;
+    if (!running && choice) body.world = choice;
+    const data = await api('/api/v1/simulation', { method: 'POST', body });
+    if (!running && choice) {
+      state.worlds = state.worlds.map((item) => (
+        { ...item, active: item.file === choice }));
+    }
     notify(data.message || (running ? '仿真已停止' : '仿真启动中'));
+    return data;
   });
 }
 
@@ -408,6 +440,7 @@ export async function saveMap(name) {
     });
     notify(`地图已保存：${data.map.yaml_path}`);
     await listMaps();
+    return data.map;
   });
 }
 
@@ -446,6 +479,71 @@ export async function deleteMap(name) {
     notify(data.message || '地图已删除');
     await listMaps();
   });
+}
+
+// ==================== 3D 建图 ====================
+export async function listMaps3d() {
+  return run('maps3d', async () => {
+    const data = await api('/api/v1/map3d/library');
+    state.maps3d = data.maps || [];
+  });
+}
+
+export async function resetMap3d() {
+  return run('map3d-reset', async () => {
+    const data = await api('/api/v1/map3d/reset', { method: 'POST' });
+    notify(data.message || '3D 点云已清空');
+  });
+}
+
+export async function saveMap3d(name) {
+  return run('map3d-save', async () => {
+    const data = await api('/api/v1/map3d/save', {
+      method: 'POST',
+      body: name ? { name } : {},
+    });
+    notify(`3D 地图已保存：${data.map.name}（${data.map.points.toLocaleString()} 点）`);
+    await listMaps3d();
+    return data.map;
+  });
+}
+
+export async function deleteMap3d(name) {
+  if (!name) return null;
+  return run('map3d-del', async () => {
+    const data = await api(`/api/v1/map3d/library/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    });
+    notify(data.message || '3D 地图已删除');
+    await listMaps3d();
+    return data;
+  });
+}
+
+/** 点云是二进制，不能走 api() 的 JSON 解析 */
+async function fetchBinary(url, label) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) {
+    let message = `${label}下载失败（HTTP ${res.status}）`;
+    try {
+      const data = await res.json();
+      if (data.message) message = data.message;
+    } catch (err) {
+      /* 非 JSON 错误体，沿用默认提示 */
+    }
+    throw new Error(message);
+  }
+  return res.arrayBuffer();
+}
+
+/** 建图实时帧（P3DF：点云 + 当前扫描 + 轨迹） */
+export function fetchMap3dFrame(url = '/api/v1/map3d/frame?max=100000') {
+  return fetchBinary(url, '实时点云');
+}
+
+/** 已保存 3D 地图的回放点云（P3DM） */
+export function fetchMap3dCloud(url) {
+  return fetchBinary(url, '点云');
 }
 
 // ==================== 图像 ====================

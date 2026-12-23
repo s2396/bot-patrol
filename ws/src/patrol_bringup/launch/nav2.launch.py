@@ -113,6 +113,10 @@ def _launch_setup(context, *args, **kwargs):
             'params_file': params_file,
             'use_sim_time': use_sim_time,
             'autostart': autostart,
+            # 必须显式传 Python 布尔写法：robot.launch.py 顶层也声明了 slam
+            # （默认小写 'false'），LaunchContext 同名参数不会被子 launch 默认值覆盖，
+            # 导致 nav2_bringup 内部 eval("not false") 报 NameError
+            'slam': 'False',
         }.items(),
     )
 

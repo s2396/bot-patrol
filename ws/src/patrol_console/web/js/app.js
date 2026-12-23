@@ -10,8 +10,10 @@ import { modeText } from './format.js';
 
 import Icon from './components/icon.js';
 import MapCanvas from './components/map-canvas.js';
+import DualMap from './components/dual-map.js';
 import CameraView from './components/camera-view.js';
 import TeleopPad from './components/teleop-pad.js';
+import Viewer3D from './components/viewer3d.js';
 import MappingPage from './pages/mapping.js';
 import MapsPage from './pages/maps.js';
 import NavigationPage from './pages/navigation.js';
@@ -137,6 +139,9 @@ const Root = {
           </div>
           <div class="top-actions">
             <span class="chip" :class="mode !== 'idle' ? 'on' : ''">{{ modeText(mode) }}</span>
+            <span class="chip mono" v-if="robot.pose" title="机器人位姿 x / y / yaw">
+              {{ robot.pose[0].toFixed(2) }}, {{ robot.pose[1].toFixed(2) }}, {{ (robot.pose[2] * 180 / Math.PI).toFixed(0) }}°
+            </span>
             <button class="btn ghost sm" :disabled="busy('sim')" @click="toggleSimulation">
               <Icon :name="robot.sim_running ? 'stop' : 'play'" :size="14" />
               {{ robot.sim_running ? '停止仿真' : '启动仿真' }}
@@ -163,8 +168,10 @@ const Root = {
 const app = Vue.createApp(Root);
 app.component('Icon', Icon);
 app.component('MapCanvas', MapCanvas);
+app.component('DualMap', DualMap);
 app.component('CameraView', CameraView);
 app.component('TeleopPad', TeleopPad);
+app.component('Viewer3D', Viewer3D);
 app.component('MappingPage', MappingPage);
 app.component('MapsPage', MapsPage);
 app.component('NavigationPage', NavigationPage);

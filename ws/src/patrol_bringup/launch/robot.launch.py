@@ -28,9 +28,24 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
 
+def _get(data, dotted, default=None):
+    """按点号路径读取档案字段（如 'params.nav2'），与控制台 profile.py 一致。"""
+    node = data
+    for key in str(dotted).split('.'):
+        if not isinstance(node, dict) or key not in node:
+            return default
+        node = node[key]
+    return default if node is None else node
+
+
 def _load_profile(robot):
     package = robot if robot.endswith('_robot') else f'{robot}_robot'
-    share = get_package_share_directory(package)
+    try:
+        share = get_package_share_directory(package)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            f'机器人 {robot} 对应的 ROS 包 {package} 未找到：请确认机器人包已 '
+            f'colcon build 并 source install/setup.bash（{exc}）') from exc
     path = os.path.join(share, 'config', 'robot_profile.yaml')
     if not os.path.isfile(path):
         raise RuntimeError(
@@ -77,7 +92,7 @@ def _flag(context, name):
 
 
 def _setup(context, *args, **kwargs):
-    robot = LaunchConfiguration('robot').perform(context).strip() or 'fishbot'
+    robot = LaunchConfiguration('robot').perform(context).strip() or 'go2'
     package, share, profile = _load_profile(robot)
     bringup_share = get_package_share_directory('patrol_bringup')
 
@@ -86,7 +101,7 @@ def _setup(context, *args, **kwargs):
     # ---------- 场地 ----------
     world_arg = LaunchConfiguration('world').perform(context).strip()
     if not world_arg:
-        world = _resolve(profile.get('world'), 'patrol_bringup')
+        world = _resolve(_get(profile, 'world'), 'patrol_bringup')
     elif world_arg == 'none':
         world = 'none'
     elif os.path.isabs(world_arg) or os.path.isfile(world_arg):
@@ -100,14 +115,14 @@ def _setup(context, *args, **kwargs):
     model = LaunchConfiguration('model').perform(context).strip()
     if not model:
         model = _resolve(
-            profile.get('sim.model_path'), package) or os.path.join(
+            _get(profile, 'sim.model_path'), package) or os.path.join(
                 share, 'urdf', f'{robot}.urdf.xacro')
 
     # ---------- 机器人参数 ----------
     map_yaml = LaunchConfiguration('map').perform(context).strip() or _resolve(
-        profile.get('factory_map'), package)
-    nav2_params = _resolve(profile.get('params.nav2'), package)
-    slam_params = _resolve(profile.get('params.slam'), 'patrol_bringup')
+        _get(profile, 'factory_map'), package)
+    nav2_params = _resolve(_get(profile, 'params.nav2'), package)
+    slam_params = _resolve(_get(profile, 'params.slam'), 'patrol_bringup')
 
     actions = []
     if world != 'none':
@@ -129,14 +144,17 @@ def _setup(context, *args, **kwargs):
         actions.append(_include('slam', arguments))
 
     if _flag(context, 'nav'):
+        if not map_yaml:
+            raise RuntimeError(
+                f'机器人 {robot} 的档案没有提供出厂地图 factory_map，'
+                f'nav:=true 需要显式传 map:=<地图.yaml>（或先建图保存）')
         arguments = {
             'robot': robot,
             'use_sim_time': use_sim_time,
             'use_rviz': LaunchConfiguration('use_rviz'),
             'planner': LaunchConfiguration('planner'),
+            'map': map_yaml,
         }
-        if map_yaml:
-            arguments['map'] = map_yaml
         if nav2_params:
             arguments['params_file'] = nav2_params
         actions.append(_include('nav2', arguments))
@@ -150,8 +168,8 @@ def _setup(context, *args, **kwargs):
             'image_save_dir').perform(context).strip()
         if image_save_dir:
             arguments['image_save_dir'] = image_save_dir
-        camera = profile.get('interfaces.camera')
-        speech = profile.get('interfaces.speech_service')
+        camera = _get(profile, 'interfaces.camera')
+        speech = _get(profile, 'interfaces.speech_service')
         if camera:
             arguments['image_topic'] = camera
         if speech:
@@ -163,7 +181,7 @@ def _setup(context, *args, **kwargs):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('robot', default_value='fishbot',
+        DeclareLaunchArgument('robot', default_value='go2',
                               description='机器人 id（决定加载哪份 Robot Profile）'),
         DeclareLaunchArgument('world', default_value='',
                               description='场地名或 world 路径；none 表示真机（跳过 Gazebo）'),

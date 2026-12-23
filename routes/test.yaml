@@ -5,17 +5,27 @@ wait_time: 2.0
 on_failure: stop
 patrol_points:
 - name: P1
-  x: 3.16
-  y: 2.05
-  yaw: 2.95
+  x: 2.74
+  y: -2.34
+  yaw: -1.57
   speech: 已到达P1，巡检正常
 - name: P2
-  x: -2.54
-  y: 2.54
-  yaw: -0.75
+  x: -3.61
+  y: -3.53
+  yaw: 2.2
   speech: 已到达P2，巡检正常
 - name: P3
-  x: 0.1
-  y: 0.01
-  yaw: -0.02
+  x: -4.06
+  y: 0.61
+  yaw: 1.61
   speech: 已到达P3，巡检正常
+- name: P4
+  x: 4.09
+  y: 0.93
+  yaw: 1.57
+  speech: 已到达P4，巡检正常
+- name: P5
+  x: 0.0
+  y: 0.0
+  yaw: -1.57
+  speech: 已到达P5，巡检正常

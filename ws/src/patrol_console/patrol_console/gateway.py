@@ -15,6 +15,7 @@ import threading
 import time
 from datetime import datetime
 
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
 from rclpy.node import Node
@@ -23,6 +24,7 @@ from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformListener
 
 from .media import MediaCache
+from .mapping3d import CloudMapper
 from .navigation import NavigationClient
 from .process_manager import ProcessManager
 from .profile import ProfileError, RobotProfile, load_profile
@@ -60,6 +62,7 @@ PLANNERS = [
 FALLBACK = {
     'base_frame': 'base_footprint',
     'map_frame': 'map',
+    'odom_frame': 'odom',
     'image_topic': '/camera_sensor/image_raw',
     'imu_topic': '/imu',
     'map_topic': '/map',
@@ -70,6 +73,10 @@ FALLBACK = {
     'navigate_action': '/navigate_to_pose',
     'initial_pose_topic': '/initialpose',
     'amcl_pose_topic': '/amcl_pose',
+    'scan_topic': '/scan',
+    'odom_topic': '/odom',
+    'depth_points_topic': '/depth_camera/points',
+    'depth_frame': 'depth_camera_optical_frame',
     'gazebo_launch': 'patrol_bringup/gazebo.launch.py',
     'nav2_launch': 'patrol_bringup/nav2.launch.py',
     'slam_launch': 'patrol_bringup/slam.launch.py',
@@ -113,6 +120,9 @@ class Gateway(Node):
         self.map_frame = self._str(
             'map_frame', self.profile.frame('map_frame'),
             FALLBACK['map_frame'])
+        self.odom_frame = self._str(
+            'odom_frame', self.profile.frame('odom_frame'),
+            FALLBACK['odom_frame'])
         self.image_topic = self._str(
             'image_topic', self.profile.topic('camera'),
             FALLBACK['image_topic'])
@@ -140,6 +150,38 @@ class Gateway(Node):
         self.amcl_pose_topic = self._str(
             'amcl_pose_topic', self.profile.topic('amcl_pose'),
             FALLBACK['amcl_pose_topic'])
+        # 3D 建图：深度点云为可选接口，缺失时退回 2D 激光
+        self.scan_topic = self._str(
+            'scan_topic', self.profile.topic('scan'), FALLBACK['scan_topic'])
+        self.odom_topic = self._str(
+            'odom_topic', self.profile.topic('odom'), FALLBACK['odom_topic'])
+        self.cloud_topic = self._str(
+            'depth_points_topic', self.profile.topic('depth_points'),
+            FALLBACK['depth_points_topic'])
+        self.cloud_frame = self._str(
+            'depth_frame', self.profile.frame('depth_frame'),
+            FALLBACK['depth_frame'])
+        self.scan_frame = self._str(
+            'scan_frame', self.profile.frame('scan_frame') or self.profile.frame('scan'), '')
+        self.declare_parameter('map3d_voxel', 0.03)
+        self.map3d_voxel = self.get_parameter(
+            'map3d_voxel').get_parameter_value().double_value
+        self.declare_parameter('map3d_max_range', 3.0)
+        self.map3d_max_range = self.get_parameter(
+            'map3d_max_range').get_parameter_value().double_value
+        self.declare_parameter('map3d_min_interval', 0.3)
+        self.map3d_min_interval = self.get_parameter(
+            'map3d_min_interval').get_parameter_value().double_value
+        self.declare_parameter('map3d_max_voxels', 400000)
+        self.map3d_max_voxels = self.get_parameter(
+            'map3d_max_voxels').get_parameter_value().integer_value
+        # 有效障碍物高度带（map 坐标系，米）：滤掉地面与天花板/超高杂点
+        self.declare_parameter('map3d_min_z', 0.08)
+        self.map3d_min_z = self.get_parameter(
+            'map3d_min_z').get_parameter_value().double_value
+        self.declare_parameter('map3d_max_z', 2.5)
+        self.map3d_max_z = self.get_parameter(
+            'map3d_max_z').get_parameter_value().double_value
 
         motion = self.profile.motion()
         self.holonomic = bool(motion.get('holonomic', False))
@@ -157,6 +199,8 @@ class Gateway(Node):
             'map_save_dir', data_root, 'maps')
         self.launch_log_dir = self._path_param(
             'launch_log_dir', data_root, 'logs')
+        self.maps3d_dir = self._path_param(
+            'maps3d_dir', data_root, 'maps3d')
 
         # ---------- 机器人参数与资产 ----------
         self.nav2_params = self._resolve_param(
@@ -168,12 +212,13 @@ class Gateway(Node):
             self.profile.get('sim.model_path')) or ''
         self.map_yaml = self._resolve_param(
             'map_yaml', self.profile.factory_map())
-        if not self.map_yaml:
+        if not self.map_yaml and not self.profile.package:
+            # 仅在任何档案都未找到的回退模式下，才尝试内置 fishbot 出厂图；
+            # 已加载档案但没声明 factory_map 的机器人（如 go2）保持无地图，
+            # 避免拼出 <description_package>/map/fishbot_map.yaml 之类的无效路径。
             try:
                 self.map_yaml = os.path.join(
-                    get_package_share_directory(
-                        self.profile.description_package
-                        or FALLBACK['description_package']),
+                    get_package_share_directory(FALLBACK['description_package']),
                     'map', 'fishbot_map.yaml')
             except Exception:  # noqa: BLE001
                 self.map_yaml = ''
@@ -317,6 +362,16 @@ class Gateway(Node):
         self.media = MediaCache(
             self, self.image_topic, self.map_topic, self.costmap_topic,
             self.plan_topic, map_frame=self.map_frame)
+        # TF 缓冲在仿真复位时会被整体重建，所以通过取值函数按需获取
+        self.cloud = CloudMapper(
+            self, self.cloud_topic, self.scan_topic, self.map_frame,
+            lambda: self._tf_buffer,
+            voxel=self.map3d_voxel, max_range=self.map3d_max_range,
+            min_interval=self.map3d_min_interval, cloud_frame=self.cloud_frame,
+            scan_frame=self.scan_frame, max_voxels=self.map3d_max_voxels,
+            base_frame=self.base_frame, odom_topic=self.odom_topic,
+            min_z=self.map3d_min_z, max_z=self.map3d_max_z,
+            odom_frame=self.odom_frame)
         self.nav = NavigationClient(
             self, self._cmd_vel_pub, self.navigate_action, self.map_frame,
             pose_getter=self.pose_snapshot)
@@ -330,6 +385,7 @@ class Gateway(Node):
             stop_motion=self.nav.publish_zero)
 
         os.makedirs(self.map_save_dir, exist_ok=True)
+        os.makedirs(self.maps3d_dir, exist_ok=True)
         os.makedirs(self.launch_log_dir, exist_ok=True)
 
         self.proc.warn_stale()
@@ -395,6 +451,8 @@ class Gateway(Node):
             'profile_error': self._profile_error,
             'profile_errors': list(self.profile_errors),
             'speech': self.speech.snapshot(),
+            'map3d': self.cloud.info(),
+            'sim_world': self.world_snapshot(),
         }
 
     def pose_snapshot(self):
@@ -465,6 +523,14 @@ class Gateway(Node):
             'launch_log_dir': self.launch_log_dir,
             'routes_dir': self.routes_dir,
             'images_dir': self.images_dir,
+            'maps3d_dir': self.maps3d_dir,
+            'scan_topic': self.scan_topic,
+            'depth_points_topic': self.cloud_topic,
+            'depth_frame': self.cloud_frame,
+            'map3d_voxel': self.map3d_voxel,
+            'map3d_max_range': self.map3d_max_range,
+            'map3d_min_z': self.map3d_min_z,
+            'map3d_max_z': self.map3d_max_z,
             'gazebo_launch': self.gazebo_launch,
             'slam_launch': self.slam_launch,
             'nav2_launch': self.nav2_launch,
@@ -495,6 +561,8 @@ class Gateway(Node):
         if path and os.path.isfile(path):
             self.nav_map = os.path.abspath(path)
             self.get_logger().info(f'导航地图已设为 {self.nav_map}')
+        elif not path:
+            self.nav_map = ''
         return self.nav_map
 
     def clear_costmaps(self, timeout=2.0):
@@ -876,16 +944,18 @@ class Gateway(Node):
         if mode not in ('mapping', 'navigation'):
             raise ValueError(f'未知模式：{mode}')
         if mode == 'mapping':
-            # 新一局建图必须从空图开始
+            # 新一局建图必须从空图开始（2D 栅格与 3D 点云一并清掉）
             self.clear_map_cache()
+            self.cloud.reset()
             extra = []
             if self.slam_params:
                 extra.append(f'slam_params_file:={self.slam_params}')
         else:
+            if not self.nav_map or not os.path.isfile(self.nav_map):
+                return False, '尚未加载导航地图：请先到「地图库」加载一张与当前场地匹配的地图'
             self.clear_map_cache()
-            extra = ['use_rviz:=false', f'planner:={self.planner}']
-            if self.nav_map and os.path.isfile(self.nav_map):
-                extra.append(f'map:={self.nav_map}')
+            extra = ['use_rviz:=false', f'planner:={self.planner}',
+                     f'map:={self.nav_map}']
             if self.nav2_params:
                 extra.append(f'params_file:={self.nav2_params}')
             if not self.proc.sim_running():
@@ -905,7 +975,116 @@ class Gateway(Node):
         return ok, message
 
     # ==================== 仿真 ====================
-    def start_simulation(self, gui=True):
+    def _worlds_dir(self):
+        """仿真世界目录：优先取 patrol_bringup/world，退回当前世界所在目录。"""
+        try:
+            directory = os.path.join(
+                get_package_share_directory('patrol_bringup'), 'world')
+        except Exception:  # noqa: BLE001
+            directory = os.path.dirname(self.world) if self.world else ''
+        return directory if directory and os.path.isdir(directory) else ''
+
+    def _world_registry(self):
+        """读取 worlds.yaml 清单与目录下的 *.world，返回 (目录, 文件列表, 元信息)。"""
+        directory = self._worlds_dir()
+        if not directory:
+            return '', [], {}
+        meta_by_file = {}
+        order = []
+        registry = os.path.join(directory, 'worlds.yaml')
+        if os.path.isfile(registry):
+            try:
+                with open(registry, 'r', encoding='utf-8') as fp:
+                    data = yaml.safe_load(fp) or {}
+                for item in data.get('worlds') or []:
+                    if not isinstance(item, dict):
+                        continue
+                    file = os.path.basename(str(item.get('file') or '').strip())
+                    if not file:
+                        continue
+                    meta_by_file[file] = item
+                    order.append(file)
+            except (OSError, yaml.YAMLError) as exc:
+                self.get_logger().warn(f'仿真场景清单解析失败：{exc}')
+        try:
+            files = sorted(
+                name for name in os.listdir(directory)
+                if name.endswith('.world') and not name.startswith('.'))
+        except OSError:
+            files = []
+        for name in files:
+            if name not in order:
+                order.append(name)
+        files = [
+            name for name in order
+            if os.path.isfile(os.path.join(directory, name))
+        ]
+        return directory, files, meta_by_file
+
+    def list_worlds(self):
+        """可供控制台选择的仿真场景列表（供建图页选择器使用）。"""
+        directory, files, meta_by_file = self._world_registry()
+        if not directory:
+            return []
+        current = os.path.abspath(self.world or '')
+        items = []
+        for file in files:
+            path = os.path.join(directory, file)
+            meta = meta_by_file.get(file, {})
+            items.append({
+                'file': file,
+                'name': str(meta.get('name') or os.path.splitext(file)[0]),
+                'desc': str(meta.get('desc') or ''),
+                'size': str(meta.get('size') or ''),
+                'badges': list(meta.get('badges') or []),
+                'active': os.path.abspath(path) == current,
+            })
+        return items
+
+    def world_snapshot(self):
+        """当前生效的仿真场景摘要（随 status 下发，供界面显示）。"""
+        directory, _, meta_by_file = self._world_registry()
+        file = os.path.basename(self.world) if self.world else ''
+        meta = meta_by_file.get(file, {})
+        return {
+            'file': file,
+            'name': str(meta.get('name') or (
+                os.path.splitext(file)[0] if file else '')),
+            'desc': str(meta.get('desc') or ''),
+            'size': str(meta.get('size') or ''),
+            'badges': list(meta.get('badges') or []),
+            'path': self.world,
+        }
+
+    def resolve_world(self, name):
+        """把场景文件名 / 场景名解析成 patrol_bringup/world 下的绝对路径。"""
+        name = os.path.basename(str(name or '').strip())
+        if not name:
+            return self.world
+        _, files, meta_by_file = self._world_registry()
+        directory = self._worlds_dir()
+        for file in files:
+            meta = meta_by_file.get(file, {})
+            names = {
+                file,
+                os.path.splitext(file)[0],
+                str(meta.get('name') or ''),
+            }
+            if name in names:
+                return os.path.join(directory, file)
+        raise ValueError(f'未知仿真场景：{name}')
+
+    def start_simulation(self, gui=True, world=''):
+        if self.proc.sim_running():
+            return False, '仿真已在运行：请先停止仿真再切换场景'
+        if world:
+            try:
+                path = self.resolve_world(world)
+            except ValueError as exc:
+                return False, str(exc)
+            if path and path != self.world:
+                self.world = path
+                self.get_logger().info(f'仿真场景切换为 {path}')
         extra = [f'gui:={"true" if gui else "false"}', 'use_rviz:=false']
         if self.world:
             extra.append(f'world:={self.world}')
