@@ -23,7 +23,8 @@
 3. **导航**：地图点选目标、拖拽设初始位姿、四选一全局规划器、清代价地图、回原点。
 4. **巡检编排**：可视化编路线（循环、单点停留、失败策略），执行中显示进度、可跳过当前点。
 5. **留档**：每到一个巡检点自动语音播报 + 拍照，照片按 `序号_点位_时间戳` 归档。
-6. **3D 建图**：深度相机点云按 SLAM 位姿累积成彩色体素地图（无深度相机自动退回 2D 激光），原生 WebGL 实时预览，保存/回放/下载 PLY。
+6. **3D 建图与 LIO/GICP**：Go2 提供 12 线 3D LiDAR + 200 Hz 6DoF IMU；建图模式伴随启动 C++ `lidar3d_lio_node`，IMU 预测 + PCL GICP scan-to-map 输出 `/lidar3d/odom` 和 `/lidar3d/map`，独立 `map3d` 体素地图；无 3D LiDAR 时退回深度相机点云体素图。保存/重建时做统计离群点过滤、TSDF 融合和 Marching Cubes 网格导出（PLY/OBJ/NPZ）。
+7. **自动探索建图与质量评估**：建图模式下按 `/map` 前沿自动规划并走遍可达区域（`mapping_explore.py`），保存时修正 `free_thresh` 避免未知区被判成可通行，提供 `GET /api/v1/map/quality` 质量指标。
 7. **监控**：进程/节点/话题、launch 日志尾部、CPU/内存负载、摄像头 MJPEG 预览、键盘遥控、急停。
 
 ---
@@ -272,7 +273,7 @@ ros2 launch patrol_bringup display_robot.launch.py                    # 只看�
 | `record_points.launch.py` | 只起 `record_points.py`（RViz 录点） |
 | `display_robot.launch.py` | 纯模型可视化：rsp（`use_sim_time: False`）+ `joint_state_publisher(_gui)` + rviz（`fishbot_display.rviz`） |
 
-平台资产：`world/fishbot_world.world`（4×4 m 封闭房间，东墙 1 m 门洞，室内圆柱障碍 + 门外方柱，`max_step_size 0.002`）、`config/slam_params.yaml`（`CeresSolver`、分辨率 0.03 m、`max_laser_range 8.0`、回环检测开启、`transform_timeout 0.5`）。
+平台资产：`world/fishbot_world.world`（4×4 m 封闭房间，东墙 1 m 门洞，室内圆柱障碍 + 门外方柱，`max_step_size 0.002`）、`config/slam_params.yaml`（`CeresSolver`、分辨率 0.03 m、`max_laser_range 8.0`、`map_update_interval 0.5`；平台仿真里程计无漂移，关闭 scan matching 与回环避免累积偏移；真机可在档案 `params.slam` 指向开启匹配/回环的参数文件）。
 
 ---
 
@@ -611,12 +612,14 @@ patrol_points:
 
 ### 9.2b 3D 地图（`~/bot/maps3d/<name>.ply`）与 P3DM 实时流
 
-- 磁盘：标准 **二进制小端 PLY**（`element vertex N`，`float x/y/z` + `uchar red/green/blue`），`comment` 里带 `robot` / `voxel` / `saved`。CloudCompare、MeshLab、RViz（`PointCloud2` 转格式）均可直接打开。保存走 `<path>.tmp` + `os.replace` 原子落盘。
+- 磁盘：标准 **二进制小端 PLY**（`element vertex N`，`float x/y/z` + `uchar red/green/blue`），`comment` 里带 `robot` / `world` / `source` / `raw_points` / `removed_outliers` / `mesh` / `saved`。CloudCompare、MeshLab、RViz 均可直接打开。保存走 `<path>.tmp` + `os.replace` 原子落盘。
+- 3D LIO：`patrol_console/src/lidar3d_lio_node.cpp`（C++/PCL）订阅 3D LiDAR + IMU，IMU 旋转/加速度传播 + `pcl::GeneralizedIterativeClosestPoint` 配准局部体素子图，发布 `/lidar3d/odom`、`/lidar3d/map`，由 `process_manager.start_aux('lidar3d_lio')` 随映射模式启停；`CloudMapper.ingest_external()` 接管体素显示，不回混深度点。
+- 3D 后处理（`patrol_console/pointcloud_mesh.py`）：统计离群点过滤（KD-tree kNN）→ 体素降采样/法线估计（朝最近传感器位姿）→ surfel TSDF splatting（默认 0.05 m、截断 0.12 m）→ VTK Marching Cubes + 轻量平滑；输出 `maps3d/<name>.ply`、`maps3d/meshes/<name>.ply/.obj`、`maps3d/tsdf/<name>.npz`，并暴露 `GET /api/v1/map3d/meshes`、`POST /api/v1/map3d/reconstruct`。
 - 实时流（`/api/v1/map3d/cloud`）：`magic "P3DM"`(4) + `version(B) flags(B) reserved(H) count(I) voxel(f)` = 16 字节头，随后 `count × 3 float32` 坐标与（`flags & 1` 时）`count × 3 uint8` 颜色。头字段为小端。
 - 建图核心（`patrol_console/mapping3d.py`）：
   - `decode_cloud()` 直接按 `fields` 的 `offset/datatype` 从 `PointCloud2` 取列，`rgb/rgba` 按位重解释为 uint32 再拆通道（避免 float32 的 NaN 位模式被数值转换破坏），也支持 `r/g/b` 或 `red/green/blue` 独立通道；
   - `CloudMapper` 把点用 `map ← header.frame_id` TF 变换到 `map`，过滤 `0.15 m < 距离 < max_range`、`-0.3 < z < 2.5`，每帧抽稀到 ≤ 2 万点后入图；**深度点云与 `/scan` 各自节流**（`min_interval`），且深度点云到达后 2 s 内屏蔽激光兜底——共用节流窗会被 10 Hz 激光把 5 Hz 深度点云永久饿死；
-  - `VoxelMap`：体素边长默认 0.03 m，键为三轴各 21 位打包的 int64（偏移 `2^20` 支持负坐标），同一体素合并并累加颜色和，最终颜色 = 所有观测均值；体素数上限 `max_voxels`（默认 40 万），满了之后 `full: true` 不再新增但仍更新已有体素颜色；快照结果按 `version` 缓存。
+  - `VoxelMap`：体素边长默认 0.03 m，键为三轴各 21 位打包的 int64（偏移 `2^20` 支持负坐标），同一体素合并并累加颜色和，最终颜色 = 所有观测均值；体素数上限 `max_voxels`（默认 40 万），满了之后 `full: true` 不再新增但仍更新已有体素颜色；快照结果按 `version` 缓存；`ingest_external()` 可切换到 3D LIO 地图。
 
 ### 9.3 照片（`~/bot/patrol_images/`）
 
@@ -651,7 +654,7 @@ patrol_points:
 
 | 文件 | 关键内容 |
 |---|---|
-| `patrol_bringup/config/slam_params.yaml` | `CeresSolver`、分辨率 0.03 m、`max_laser_range 8.0`、回环检测、`transform_timeout 0.5`（RTF 掉到 0.8 以下时 0.2 s 常等不到 `odom→base_link`） |
+| `patrol_bringup/config/slam_params.yaml` | `CeresSolver`、分辨率 0.03 m、`max_laser_range 8.0`、`map_update_interval 0.5`；仿真关闭 scan matching/回环（里程计无漂移），真机用档案 `params.slam` 覆盖 |
 | `fishbot_robot/params/nav2_params.yaml` | 见 §7.5 |
 | `patrol_missions/config/patrol_params.yaml` | `patrol_node` 与 `speech_text_server` 两段参数，见 §7.3 |
 | `fishbot_robot/config/robot_profile.yaml` | 见 §7.6 |
@@ -764,7 +767,7 @@ finally: 停止时零速 0.3 s；消息优先级 已停止 > 未启动 > 异常 
 
 1. **`tiers` 未强制**：`profile.py` 里 `OPTIONAL_INTERFACES` 已定义但从未使用，`validate()` 不读 `tiers`，`tiers` 只出现在 `summary()` 给前端展示。也就是说“必需项缺失禁止建图/导航”目前只是声明，未生效。
 2. **Session / 机器人 × 场地（ADR-0007、0009）未实现**：代码库中无 `session`、`active_robot` 等概念，控制台固定读一份档案（`robot: fishbot`），也没有机器人选择器。
-3. **地图与路线归属（ADR-0006）未实现**：`maps/*.yaml` 只有标准 nav2 字段，无 `robot`/`world` 字段；路线里也没有 `map` 标识。跨机器人/跨场地加载地图不会被拒绝，只会表现为导航莫名失败。**旧点位与地图必须同源**——仓库自带巡检点（P1 x≈3.1 等）落在出厂地图坐标系，用 `fishbot_world.world` 重新建图后这些点位会失效。
+3. **地图与路线归属（ADR-0006）仅部分落地**：新保存的 `maps/*.yaml` 已写入 `robot`/`world` 字段（3D PLY 注释也带 `robot`/`world`），但加载与启动时尚未校验归属；路线里仍无 `map` 标识。**旧点位与地图必须同源**——仓库自带巡检点（P1 x≈3.1 等）落在出厂地图坐标系，用 `fishbot_world.world` 重新建图后这些点位会失效。
 4. **`robot.launch.py` 的档案点号 key 失效**：该文件用 `dict.get()` 而非点号路径解析，`'sim.model_path'`、`'params.nav2'`、`'params.slam'`、`'interfaces.camera'`、`'interfaces.speech_service'` 恒为 `None`，只有顶层 `'world'`、`'factory_map'` 生效。fishbot 因默认值与档案恰好一致而看不出来，换机器人会踩坑。对照 `profile.py` 的 `get('a.b')` 才实现了点号解析。
 5. **单机假设**：全仓无 `namespace=`、`tf_prefix`、`frame_prefix`（`slam.launch.py` 声明了 `robot` 参数但未使用）；`nav2.launch.py` 把临时参数写到固定 `/tmp/nav2_<planner>.yaml`，并发实例会互相覆盖。多机器人并行需要重写而非扩展。
 6. **frame 不一致**：`amcl.base_frame_id = base_footprint`，而 `bt_navigator` / `controller_server` / 两个 costmap / `behavior_server` 用 `base_link`；巡检节点与录点默认 `base_footprint`。
@@ -773,7 +776,7 @@ finally: 停止时零速 0.3 s；消息优先级 已停止 > 未启动 > 异常 
 9. **配置生效位置**：`patrol.launch.py` 默认读 **install 目录副本**；改源码 `patrol_points.yaml` 需重编译，或显式 `points_file:=$HOME/bot/ws/src/patrol_missions/config/patrol_points.yaml`。`gazebo.launch.py` 与 `display_robot.launch.py` 的 `use_sim_time` 是硬编码，不受参数控制；`gazebo.launch.py` 也没有使用档案 `sim.spawn` 的 x/y/yaw。
 10. **日志读取内存**：`monitor` 用 `readlines()[-N:]`，日志很大时有内存尖峰。
 11. **前端限制**：无构建链（不能 TS / tree-shaking，每页十余个模块请求，模板运行时编译）；`:key="state.page"` 使页面切走即销毁，局部状态丢失，跨页共享只能放 `state`；主题配色在 CSS 与 canvas JS 中双份定义。3D 点云视图要求浏览器支持 WebGL2，不支持时页面给出提示。
-13. **3D 建图边界**：只做「点云 → 体素」累积，不提供 3D 位姿估计/回环，位姿完全依赖 2D SLAM（`slam_toolbox`）或 AMCL 的 `map → base` TF，所以没有 2D 激光的机器人（只挂 3D 雷达）还不能出 3D 图；点云以 `~/bot/maps3d` 落盘，与 2D 地图没有绑定关系（不会随 2D 地图删除/重命名/加载联动），Web 端单次最多下发 12 万点；Go2 等新机型按 §7.6 的档案声明 `interfaces.depth_points`/`depth_frame` 即可接入，无需改平台代码。
+13. **3D 建图边界**：已提供 3D LiDAR + 6DoF IMU 的 GICP/LIO 松耦合里程计与 TSDF/网格后处理；但当前尚无回环闭合/全局位姿图（长距离会累积漂移），`map3d` 与 2D `map` 不做融合/绑定校验，`map3d` 仍是独立坐标系；TSDF 是离线/保存时批量重建（默认 0.05 m 体素），未做实时增量网格；真机 Unitree 4D LiDAR 的驱动与内外参标定需要按实际机器人档案替换仿真 12 线传感器配置。Web 端单次最多下发 12 万点；Go2 等新机型按档案声明 `interfaces.{depth_points,lidar3d,imu}`/对应 frame 即可接入。
 12. **语音**：需系统装有 `espeak-ng`/`espeak`/`spd-say` 之一，缺失时服务只打印文本并返回失败；`wait: true` 下服务调用是阻塞的。
 
 ---

@@ -86,6 +86,33 @@
     <origin xyz="0 0 0" rpy="${-pi / 2} 0 ${-pi / 2}"/>
   </joint>
 
+
+  <!-- ========== 3D LiDAR（12 线 × 240 点，用于 LIO/GICP 与 3D 重建） ========== -->
+  <link name="lidar3d_link">
+    <xacro:inertia_cylinder_z m="${lidar3d_mass}" r="${lidar3d_radius}" h="${lidar3d_height}"/>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${lidar3d_radius}" length="${lidar3d_height}"/>
+      </geometry>
+      <material name="sensor_gray">
+        <color rgba="${color_sensor}"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="${lidar3d_radius}" length="${lidar3d_height}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="lidar3d_joint" type="fixed">
+    <parent link="base"/>
+    <child link="lidar3d_link"/>
+    <origin xyz="${lidar3d_x} ${lidar3d_y} ${lidar3d_z}" rpy="0 0 0"/>
+  </joint>
+
   <!-- ========== 深度相机（3D 建图用，装在 RGB 相机正上方） ========== -->
   <link name="depth_camera_link">
     <xacro:inertia_box m="${depth_camera_mass}" x="${depth_camera_size}" y="${depth_camera_size}" z="${depth_camera_size}"/>

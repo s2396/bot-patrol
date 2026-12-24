@@ -395,6 +395,28 @@ export async function restartMapping() {
   });
 }
 
+export async function startExplore() {
+  return run('explore', async () => {
+    const data = await api('/api/v1/mapping/explore', {
+      method: 'POST',
+      body: { action: 'start' },
+    });
+    notify(data.message || '自动探索建图已启动');
+    return data;
+  });
+}
+
+export async function stopExplore() {
+  return run('explore', async () => {
+    const data = await api('/api/v1/mapping/explore', {
+      method: 'POST',
+      body: { action: 'stop' },
+    });
+    notify(data.message || '已停止自动探索');
+    return data;
+  });
+}
+
 export async function teleop(linear, angular) {
   // 高频调用，失败静默，避免连续弹提示
   try {

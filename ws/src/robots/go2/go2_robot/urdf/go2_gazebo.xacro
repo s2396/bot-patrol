@@ -58,6 +58,10 @@
     <material>Gazebo/DarkGrey</material>
   </gazebo>
 
+  <gazebo reference="lidar3d_link">
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
   <!-- ========== 2D 激光雷达传感器 ========== -->
   <gazebo reference="laser_link">
     <sensor name="laser_sensor" type="ray">
@@ -68,7 +72,9 @@
       <ray>
         <scan>
           <horizontal>
-            <samples>360</samples>
+            <!-- 720 线（0.5°）而不是 360 线：0.03m 栅格下 4m 处相邻射线
+                 间距约 3.5cm，连续墙面不会因为射线稀疏变成点状虚线。 -->
+            <samples>720</samples>
             <resolution>1</resolution>
             <min_angle>-3.14159</min_angle>
             <max_angle>3.14159</max_angle>
@@ -96,22 +102,100 @@
     </sensor>
   </gazebo>
 
-  <!-- ========== IMU 传感器 ========== -->
+  <!-- ========== 3D LiDAR 传感器（12 线 × 240 点，10 Hz） ==========
+       Gazebo Classic 的 CPU ray 传感器支持 horizontal + vertical 网格；
+       libgazebo_ros_ray_sensor 输出 PointCloud2（x,y,z,intensity），
+       作为 GICP/LIO 的 3D 观测，不替代 2D /scan（slam_toolbox/Nav2 仍用 /scan）。 -->
+  <gazebo reference="lidar3d_link">
+    <sensor name="lidar3d_sensor" type="ray">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>10</update_rate>
+      <pose>0 0 0 0 0 0</pose>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>240</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>12</samples>
+            <resolution>1</resolution>
+            <!-- ±15°：0.5m 高处可扫到地面与 1m 高墙体/家具侧面 -->
+            <min_angle>-0.2618</min_angle>
+            <max_angle>0.2618</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.20</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.012</stddev>
+        </noise>
+      </ray>
+      <plugin name="lidar3d_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=lidar3d/points</remapping>
+        </ros>
+        <output_type>sensor_msgs/PointCloud2</output_type>
+        <frame_name>lidar3d_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ========== 6DoF IMU 传感器（200 Hz，三轴陀螺 + 三轴加速度计，含零偏噪声） ========== -->
   <gazebo reference="imu_link">
     <sensor name="imu_sensor" type="imu">
       <always_on>true</always_on>
       <visualize>false</visualize>
-      <update_rate>100</update_rate>
+      <update_rate>200</update_rate>
       <imu>
         <angular_velocity>
-          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></x>
-          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></y>
-          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.001</stddev></noise></z>
+          <x>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.0015</stddev>
+              <bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev>
+            </noise>
+          </x>
+          <y>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.0015</stddev>
+              <bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev>
+            </noise>
+          </y>
+          <z>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.0015</stddev>
+              <bias_mean>0.0002</bias_mean><bias_stddev>0.0001</bias_stddev>
+            </noise>
+          </z>
         </angular_velocity>
         <linear_acceleration>
-          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></x>
-          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></y>
-          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.017</stddev></noise></z>
+          <x>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.020</stddev>
+              <bias_mean>0.002</bias_mean><bias_stddev>0.001</bias_stddev>
+            </noise>
+          </x>
+          <y>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.020</stddev>
+              <bias_mean>0.002</bias_mean><bias_stddev>0.001</bias_stddev>
+            </noise>
+          </y>
+          <z>
+            <noise type="gaussian">
+              <mean>0.0</mean><stddev>0.020</stddev>
+              <bias_mean>0.002</bias_mean><bias_stddev>0.001</bias_stddev>
+            </noise>
+          </z>
         </linear_acceleration>
       </imu>
       <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">

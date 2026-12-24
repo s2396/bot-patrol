@@ -1,0 +1,26 @@
+{
+  "input_points": 65393,
+  "filtered_points": 63804,
+  "removed_outliers": 1589,
+  "outlier_threshold": 0.12512,
+  "outlier_mean_dist": 0.08147,
+  "outlier_std_dist": 0.01746,
+  "mesh_input_points": 59184,
+  "tsdf_voxel": 0.05,
+  "tsdf_truncation": 0.12,
+  "tsdf_shape": [
+    211,
+    170,
+    32
+  ],
+  "mesh_vertices": 148680,
+  "mesh_triangles": 297784,
+  "elapsed_sec": 5.4,
+  "name": "apartment_4room_lio_go2_20261224",
+  "source": "lidar3d_lio",
+  "origins": 115,
+  "time": "2026-12-24 09:17:48",
+  "mesh_ply": "apartment_4room_lio_go2_20261224.ply",
+  "mesh_obj": "apartment_4room_lio_go2_20261224.obj",
+  "tsdf_npz": "apartment_4room_lio_go2_20261224.npz"
+}

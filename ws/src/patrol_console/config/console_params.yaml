@@ -35,16 +35,23 @@ console_gateway:
     # ---------- 3D 建图（留空取档案） ----------
     depth_points_topic: ''
     depth_frame: ''
+    # 3D LiDAR + 6DoF IMU：LIO/GICP 建图（留空取档案 interfaces.lidar3d）
+    lidar3d_topic: ''
+    lidar3d_frame: ''
+    imu_frame: ''
+    lio_enabled: true
+    lio_map_topic: /lidar3d/map
+    lio_odom_topic: /lidar3d/odom
     scan_topic: ''
     scan_frame: ''
     # 体素边长（米）：越小越精细，点数也越多
     map3d_voxel: 0.03
-    # 深度点参与累积的最大距离（米）
-    map3d_max_range: 3.0
-    # 两帧之间的最小间隔（秒）
-    map3d_min_interval: 0.3
-    # 点云体素上限，超过后不再新增体素
-    map3d_max_voxels: 400000
+    # 深度点参与累积的最大距离（米）：深度相机 far=4.0m，取 4.0 让整间房入图
+    map3d_max_range: 4.0
+    # 两帧之间的最小间隔（秒）：深度相机 5Hz，0.25s 基本不丢帧
+    map3d_min_interval: 0.25
+    # 点云体素上限，超过后不再新增体素：全屋遍历约 20~30 万体素，留足余量
+    map3d_max_voxels: 600000
     # 有效障碍物高度带（map 坐标系，米）：低于 min_z 的地面/机腹点、
     # 高于 max_z 的超高杂点都会丢弃
     map3d_min_z: 0.08

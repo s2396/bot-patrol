@@ -182,6 +182,15 @@
     <xacro:property name="laser_y" value="0.0"/>
     <xacro:property name="laser_z" value="${trunk_height / 2 + laser_height / 2 + laser_mount_gap}"/>
 
+    <!-- 3D LiDAR（多线机械雷达，仿真为 CPU ray 的 horizontal × vertical 网格） -->
+    <!-- 外径/高度沿用顶部雷达座，略高于 2D 雷达，避免两套传感器互相遮挡 -->
+    <xacro:property name="lidar3d_radius" value="0.035"/>
+    <xacro:property name="lidar3d_height" value="0.06"/>
+    <xacro:property name="lidar3d_mass" value="0.12"/>
+    <xacro:property name="lidar3d_x" value="0.0"/>
+    <xacro:property name="lidar3d_y" value="0.0"/>
+    <xacro:property name="lidar3d_z" value="${laser_z + 0.065}"/>
+
     <!-- 前视相机：沿用官方 front_camera 安装点 -->
     <xacro:property name="camera_x" value="0.32715"/>
     <xacro:property name="camera_y" value="-0.00003"/>

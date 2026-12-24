@@ -74,7 +74,8 @@
       <ray>
         <scan>
           <horizontal>
-            <samples>360</samples>
+            <!-- 720 线（0.5°）保证 0.03m 栅格下墙面连续，不出现点状虚线 -->
+            <samples>720</samples>
             <resolution>1</resolution>
             <min_angle>-3.14159</min_angle>
             <max_angle>3.14159</max_angle>

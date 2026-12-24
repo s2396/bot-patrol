@@ -7,7 +7,7 @@
 | 模块 | 能力 |
 |---|---|
 | 建图 | 一键启动仿真 + `slam_toolbox` 在线异步建图，网页实时看地图生长，随时存图 |
-| 3D 建图 | 深度相机点云按 SLAM 位姿累积成彩色体素地图（无深度相机自动退回 2D 激光），WebGL 实时预览，可存 PLY 并回放 |
+| 3D 建图 | Go2 带 12 线 3D LiDAR + 6DoF IMU，GICP/LIO 松耦合里程计独立建 3D 图；输出自动做统计离群点过滤、TSDF 融合与 Marching Cubes 网格重建（PLY/OBJ/NPZ），无 3D LiDAR 时兼容深度相机/2D 激光体素图；WebGL 实时预览 |
 | 地图库 | 浏览 / 预览 / 加载 / 删除地图，内置栅格笔刷编辑器（擦除、补墙）可改完另存 |
 | 导航 | 地图上点选目标点、拖拽设初始位姿、切换全局规划器、清代价地图、一键回原点 |
 | 巡检 | 可视化编排多条巡检路线，支持循环、单点停留、失败策略；执行中显示进度，可跳过当前点 |
@@ -101,6 +101,7 @@ sudo apt install -y \
   ros-humble-cv-bridge \
   ros-humble-xacro \
   ros-humble-joint-state-publisher-gui \
+  ros-humble-pcl-conversions libpcl-dev python3-vtk9 \
   python3-opencv python3-pil python3-numpy python3-yaml
 
 # 语音播报可选（缺省时语音功能自动降级，不影响巡检与拍照）
@@ -132,8 +133,12 @@ ros2 launch patrol_bringup patrol_console.launch.py
 
 浏览器打开 **http://localhost:8080**，然后按四步走完整个流程：
 
-1. **建图** → 点「启动仿真」，机器人出现在 Gazebo 的 4×4 房间中；再点「开始建图」（`slam_toolbox` 启动），用键盘遥控 `/cmd_vel` 或页面遥控走一圈，右侧地图实时生长。
-   - 想看三维效果就进「3D 建图」页：同一套建图进程下，深度相机点云会按位姿实时铺开，可切「真彩 / 高程」着色，右上角可保存为 PLY，并在「3D 地图库」里回放或下载。
+1. **建图** → 点「启动仿真」，机器人出现在 Gazebo 的 4×4 房间中；再点「开始建图」（`slam_toolbox` 启动），可点「自动探索建图」让机器人按 `/map` 前沿自动走遍所有可达房间（也可继续用页面/键盘遥控补扫），右侧地图实时生长。
+   - 自动探索：`POST /api/v1/mapping/explore` `{"action":"start"|"stop"}`，状态见 `GET /api/v1/mapping/explore` 或 `status.explore`；没有可达前沿后自动结束。
+   - 建图质量：`GET /api/v1/map/quality` 查看当前实时/已加载地图的已知率、自由连通率、噪点率、前沿数与综合分，保存接口也会返回 `quality`。
+   - 3D LiDAR + 6DoF IMU：开始建图会伴随启动 `lidar3d_lio_node`（`patrol_console/launch/lidar3d_lio.launch.py`），GICP 配准局部子图 + IMU 旋转/加速度预测，输出 `/lidar3d/odom` 与 `/lidar3d/map`，`status.lio` 可查；3D 视图自动切到 3D LiDAR LIO 点云，没有 3D LiDAR 时退回深度相机。
+   - 3D 输出：保存 3D 地图时自动做统计离群点过滤（SOR）→ 法线估计 → TSDF 体素融合 → VTK Marching Cubes，生成清洗后 `<name>.ply`、网格 `maps3d/meshes/<name>.{ply,obj}`、体数据 `maps3d/tsdf/<name>.npz`；`POST /api/v1/map3d/reconstruct` 可对当前点云即时重建，`GET /api/v1/map3d/meshes` 列出结果。
+   - 想看三维效果就进「3D 建图」页：点云按位姿实时铺开，可切「真彩 / 高程」着色，右上角可保存，并在「3D 地图库」里回放或下载。
 2. **保存地图** → 建完点「保存地图」生成 `~/bot/maps/<名字>.{yaml,pgm}`；到「地图库」点该图「加载」，它同时成为 Nav2 的导航地图。
 3. **导航** → 在「导航」页拖拽设定初始位姿（或用 AMCL 位姿），再设目标点试跑；可切换 `navfn / navfn_astar / smac / theta` 规划器。
 4. **巡检** → 在「巡检」页新建路线，逐个点「记录当前位姿」添加巡检点（可写每个点的播报文本），设置循环 / 停留时间 / 失败策略后「开始巡检」。巡检过程中每到一个点自动播报并拍照，「巡检图像」页可查看归档结果。
@@ -258,8 +263,8 @@ patrol_points:
 | 分组 | 主要接口 |
 |---|---|
 | 状态 | `GET /api/v1/status`、`GET /api/v1/events`（SSE） |
-| 建图 | `POST /api/v1/mode`（`mapping`/`navigation`/`stop`）、`POST /api/v1/map/save`、`POST /api/v1/map/live`、`GET /api/v1/map[/image]` |
-| 3D 建图 | `GET /api/v1/map3d`、`GET /api/v1/map3d/cloud`（P3DM 二进制）、`POST /api/v1/map3d/{reset,save}`、`GET /api/v1/map3d/library`、`GET /api/v1/map3d/library/<name>/{cloud,file}`、`DELETE /api/v1/map3d/library/<name>` |
+| 建图 | `POST /api/v1/mode`（`mapping`/`navigation`/`stop`）、`POST /api/v1/map/save`、`POST /api/v1/map/live`、`GET /api/v1/map[/image]`、`GET /api/v1/map/quality`、`GET|POST /api/v1/mapping/explore` |
+| 3D 建图 | `GET /api/v1/map3d`、`GET /api/v1/map3d/cloud`（P3DM 二进制）、`POST /api/v1/map3d/{reset,save,reconstruct}`、`GET /api/v1/map3d/library`、`GET /api/v1/map3d/library/<name>/{cloud,file}`、`DELETE /api/v1/map3d/library/<name>`、`GET /api/v1/map3d/meshes`、`GET /api/v1/map3d/meshes/<name>/{ply,obj,tsdf}` |
 | 地图库 | `GET /api/v1/maps`、`GET /api/v1/maps/<name>/image`、`POST /api/v1/maps/load`、`POST /api/v1/maps/save-as`、`DELETE /api/v1/maps/<name>` |
 | 导航 | `POST|DELETE /api/v1/goal`、`POST /api/v1/localization`、`POST /api/v1/planner`、`POST /api/v1/costmap/clear` |
 | 巡检 | `POST /api/v1/patrol/{start,stop,skip}`、`GET /api/v1/patrol/status` |
@@ -308,12 +313,12 @@ navigate_action: ''
 | 目录 | 内容 |
 |---|---|
 | `~/bot/maps` | 地图库，`<name>.yaml` + `<name>.pgm` |
-| `~/bot/maps3d` | 3D 地图库，`<name>.ply`（带颜色点云） |
+| `~/bot/maps3d` | 3D 地图库，`<name>.ply`（已做离群点过滤的带色点云）；`meshes/<name>.{ply,obj,json}` 为 TSDF 三角网格，`tsdf/<name>.npz` 为 TSDF 体数据 |
 | `~/bot/routes` | 巡检路线，每条 `<name>.yaml`（原子写入，带注释头） |
 | `~/bot/patrol_images` | 巡检照片 `序号_点位_时间戳.jpg` |
 | `~/bot/logs` | `simulation.log` / `mapping.log` / `navigation.log` |
 
-建图参数在 `ws/src/patrol_bringup/config/slam_params.yaml`（`CeresSolver`、分辨率 `0.03 m`、`max_laser_range 8.0`、开启回环检测）；Nav2 参数在 `ws/src/robots/fishbot/fishbot_robot/params/nav2_params.yaml`。两者都可以由档案的 `params.nav2` / `params.slam` 指向别的文件。
+建图参数在 `ws/src/patrol_bringup/config/slam_params.yaml`（`CeresSolver`、分辨率 `0.03 m`、`max_laser_range 8.0`、720 线扫描；平台仿真里程计无漂移，关闭 scan matching/回环以避免累积偏移，真机可在档案 `params.slam` 覆盖）；Nav2 参数在 `ws/src/robots/fishbot/fishbot_robot/params/nav2_params.yaml`。保存的 `maps/<name>.yaml` 会写入 `robot`/`world` 标识并固定 `free_thresh: 0.196`，保证 205 未知像素不会被 Nav2 误判成自由区域。3D LiDAR/IMU 的 GICP/LIO 参数在 `patrol_console/launch/lidar3d_lio.launch.py` 暴露（默认 `scan_voxel=0.10`、`target_voxel=0.12`、`map_voxel=0.05`、`process_interval=0.12`）。
 
 ## 常见问题
 
@@ -332,7 +337,7 @@ navigate_action: ''
 - 保留官方网格、质量/惯量、12 个腿部关节限位，以及官方 IMU / 前视相机安装点。
 - 平台当前没有四足步态控制器：腿部默认按站立姿态固定（`xacro` 参数 `fixed_legs:=true`），整机由 `libgazebo_ros_planar_move.so` 按 `/cmd_vel` 运动学驱动并发布 `/odom`；`go2.urdf.xacro fixed_legs:=false` 可恢复官方 revolute 关节，供之后接 ros2_control / 步态控制器。
 - 网格在 xacro 里用 `file://$(find go2_robot)/meshes/*.dae` 引用（Gazebo Classic 直接给 `package://` 网格 URI 时渲染线程会卡死，相机/深度相机不出帧）。
-- 档案声明 `scan: /scan`、`depth_points: /depth_camera/points`、`depth_frame: depth_camera_optical_frame`；暂无出厂地图，`nav:=true` 需显式传 `map:=`。
+- 档案声明 `scan: /scan`、`depth_points: /depth_camera/points`、`depth_frame: depth_camera_optical_frame`、`lidar3d: /lidar3d/points`、`lidar3d_frame: lidar3d_link`、`imu: /imu`、`imu_frame: imu_link`；12 线 × 240 点 10 Hz 3D LiDAR 与 200 Hz 6DoF IMU。暂无出厂地图，`nav:=true` 需显式传 `map:=`。
 
 ```bash
 ros2 launch patrol_bringup robot.launch.py robot:=go2 slam:=true          # 建图
@@ -349,8 +354,8 @@ interfaces:
   depth_frame: camera_depth_optical_frame
 ```
 
-- 点云按 `header.frame_id` 查 TF 变换到 `map`，话题名只认档案，支持深度相机、3D 激光任何 PointCloud2。
-- Go2 的仿真若只提供 3D 雷达、没有 2D `/scan`，当前版本还没有配套的 3D SLAM 位姿源（`map→odom` 仍需 `slam_toolbox`/AMCL），此时 3D 页会提示等待 TF。
+- 点云按 `header.frame_id` 查 TF 变换到 `map`，话题名只认档案，支持深度相机、3D 激光任何 PointCloud2；3D LiDAR 在 `slam.launch` 之外的独立 `lidar3d_lio_node` 里做 GICP/LIO，输出独立 `map3d` 地图和 `/lidar3d/odom`。
+- 只挂 3D 雷达、没有 2D `/scan` 的机器人已有 3D 里程计来源（`/lidar3d/odom`），但 2D Nav2/slam_toolbox 仍需要 `/scan` 或把 3D 点云投影成 2D 后再接。
 
 ## 许可
 

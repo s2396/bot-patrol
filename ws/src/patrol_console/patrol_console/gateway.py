@@ -13,8 +13,10 @@ import os
 import subprocess
 import threading
 import time
+from collections import deque
 from datetime import datetime
 
+import numpy as np
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
@@ -24,7 +26,7 @@ from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformListener
 
 from .media import MediaCache
-from .mapping3d import CloudMapper
+from .mapping3d import CloudMapper, decode_cloud
 from .navigation import NavigationClient
 from .process_manager import ProcessManager
 from .profile import ProfileError, RobotProfile, load_profile
@@ -163,16 +165,32 @@ class Gateway(Node):
             FALLBACK['depth_frame'])
         self.scan_frame = self._str(
             'scan_frame', self.profile.frame('scan_frame') or self.profile.frame('scan'), '')
+        # 3D LiDAR + 6DoF IMU（GICP/LIO 建图）；可选，缺失时不影响 2D/深度建图
+        self.lidar3d_topic = self._str(
+            'lidar3d_topic', self.profile.topic('lidar3d'), '/lidar3d/points')
+        self.lidar3d_frame = self._str(
+            'lidar3d_frame', self.profile.frame('lidar3d_frame'), 'lidar3d_link')
+        self.imu_frame = self._str(
+            'imu_frame', self.profile.frame('imu_frame'), 'imu_link')
+        self.declare_parameter('lio_enabled', True)
+        self.lio_enabled = self.get_parameter(
+            'lio_enabled').get_parameter_value().bool_value
+        self.declare_parameter('lio_map_topic', '/lidar3d/map')
+        self.lio_map_topic = self.get_parameter(
+            'lio_map_topic').get_parameter_value().string_value or '/lidar3d/map'
+        self.declare_parameter('lio_odom_topic', '/lidar3d/odom')
+        self.lio_odom_topic = self.get_parameter(
+            'lio_odom_topic').get_parameter_value().string_value or '/lidar3d/odom'
         self.declare_parameter('map3d_voxel', 0.03)
         self.map3d_voxel = self.get_parameter(
             'map3d_voxel').get_parameter_value().double_value
-        self.declare_parameter('map3d_max_range', 3.0)
+        self.declare_parameter('map3d_max_range', 4.0)
         self.map3d_max_range = self.get_parameter(
             'map3d_max_range').get_parameter_value().double_value
-        self.declare_parameter('map3d_min_interval', 0.3)
+        self.declare_parameter('map3d_min_interval', 0.25)
         self.map3d_min_interval = self.get_parameter(
             'map3d_min_interval').get_parameter_value().double_value
-        self.declare_parameter('map3d_max_voxels', 400000)
+        self.declare_parameter('map3d_max_voxels', 600000)
         self.map3d_max_voxels = self.get_parameter(
             'map3d_max_voxels').get_parameter_value().integer_value
         # 有效障碍物高度带（map 坐标系，米）：滤掉地面与天花板/超高杂点
@@ -320,6 +338,16 @@ class Gateway(Node):
         self._tilt = None
         self._amcl_count = 0
         self._amcl_time = 0.0
+        self._lio_lock = threading.Lock()
+        self._lio_state = {
+            'pose': None,
+            'quat': None,
+            'stamp': 0.0,
+            'frames': 0,
+            'map_points': 0,
+            'map_stamp': 0.0,
+        }
+        self._lio_origins = deque(maxlen=6000)
 
         # ---------- ROS 接口 ----------
         self._tf_buffer = Buffer()
@@ -362,6 +390,27 @@ class Gateway(Node):
         self.media = MediaCache(
             self, self.image_topic, self.map_topic, self.costmap_topic,
             self.plan_topic, map_frame=self.map_frame)
+        # 3D LiDAR LIO 地图/位姿（独立 map3d 坐标系，来自 lidar3d_lio_node）
+        self.lio_ready = False
+        try:
+            from nav_msgs.msg import Odometry
+            from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile,
+                                   ReliabilityPolicy)
+            from sensor_msgs.msg import PointCloud2
+            lio_qos = QoSProfile(
+                depth=1,
+                history=HistoryPolicy.KEEP_LAST,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.VOLATILE,
+            )
+            self.create_subscription(
+                PointCloud2, self.lio_map_topic, self._lio_map_cb, lio_qos)
+            self.create_subscription(
+                Odometry, self.lio_odom_topic, self._lio_odom_cb, 50)
+            self.lio_ready = True
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(f'3D LIO 话题订阅不可用：{exc}')
+
         # TF 缓冲在仿真复位时会被整体重建，所以通过取值函数按需获取
         self.cloud = CloudMapper(
             self, self.cloud_topic, self.scan_topic, self.map_frame,
@@ -452,6 +501,7 @@ class Gateway(Node):
             'profile_errors': list(self.profile_errors),
             'speech': self.speech.snapshot(),
             'map3d': self.cloud.info(),
+            'lio': self.lio_snapshot(),
             'sim_world': self.world_snapshot(),
         }
 
@@ -461,6 +511,96 @@ class Gateway(Node):
 
     def nav_snapshot(self):
         return self.nav.snapshot()
+
+    def lio_snapshot(self):
+        with self._lio_lock:
+            state = dict(self._lio_state)
+            origins = len(self._lio_origins)
+        now = time.time()
+        age = (now - state['stamp']) if state['stamp'] else None
+        map_age = (now - state['map_stamp']) if state['map_stamp'] else None
+        running = self.proc.aux_running('lidar3d_lio')
+        return {
+            'enabled': bool(self.lio_enabled),
+            'ready': bool(self.lio_ready),
+            'running': bool(running),
+            'alive': bool(age is not None and age < 2.0),
+            'age': round(age, 2) if age is not None else None,
+            'map_age': round(map_age, 2) if map_age is not None else None,
+            'frames': int(state['frames']),
+            'map_points': int(state['map_points']),
+            'pose': state['pose'],
+            'quat': state['quat'],
+            'origins': origins,
+            'points_topic': self.lidar3d_topic,
+            'imu_topic': self.imu_topic,
+            'map_topic': self.lio_map_topic,
+        }
+
+    def lio_trajectory(self):
+        """返回 LIO 位姿轨迹（含安装高度 z），供 TSDF 法线朝向参考。"""
+        with self._lio_lock:
+            return [list(item) for item in self._lio_origins]
+
+    def _reset_lio_state(self):
+        with self._lio_lock:
+            self._lio_state.update({
+                'pose': None, 'quat': None, 'stamp': 0.0, 'frames': 0,
+                'map_points': 0, 'map_stamp': 0.0})
+            self._lio_origins.clear()
+
+    def _lio_odom_cb(self, msg):
+        try:
+            p = msg.pose.pose.position
+            q = msg.pose.pose.orientation
+            yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                             1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+            now = time.time()
+            with self._lio_lock:
+                self._lio_state.update({
+                    'pose': [round(p.x, 3), round(p.y, 3), round(p.z, 3),
+                             round(yaw, 3)],
+                    'quat': [round(q.x, 5), round(q.y, 5),
+                             round(q.z, 5), round(q.w, 5)],
+                    'stamp': now,
+                    'frames': int(self._lio_state['frames']) + 1,
+                })
+                if not self._lio_origins:
+                    self._lio_origins.append((p.x, p.y, p.z))
+                else:
+                    lx, ly, lz = self._lio_origins[-1]
+                    dist2 = ((p.x - lx) ** 2 + (p.y - ly) ** 2 +
+                             (p.z - lz) ** 2)
+                    if dist2 >= 0.08 ** 2:
+                        self._lio_origins.append((p.x, p.y, p.z))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _lio_map_cb(self, msg):
+        try:
+            decoded = decode_cloud(msg)
+            if decoded is None:
+                return
+            xyz, colors = decoded
+            xyz = np.asarray(xyz, dtype=np.float32).reshape(-1, 3)
+            finite = np.isfinite(xyz).all(axis=1)
+            if not finite.any():
+                return
+            if not finite.all():
+                xyz = xyz[finite]
+                colors = colors[finite] if colors is not None else None
+            points = self.cloud.ingest_external(
+                xyz, colors, source='lidar3d')
+            info = self.cloud.voxels.info()
+            with self._lio_lock:
+                self._lio_state['map_points'] = int(info.get('voxels', 0))
+                self._lio_state['map_stamp'] = time.time()
+                if self._lio_state['frames'] == 0:
+                    # 尚未收到 odom 时也要让 map 可见
+                    self._lio_state['stamp'] = time.time()
+                _ = points
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(f'3D LIO 地图处理失败：{exc}')
 
     # ==================== 监控 ====================
     def process_snapshot(self):
@@ -526,6 +666,12 @@ class Gateway(Node):
             'maps3d_dir': self.maps3d_dir,
             'scan_topic': self.scan_topic,
             'depth_points_topic': self.cloud_topic,
+            'lidar3d_topic': self.lidar3d_topic,
+            'lidar3d_frame': self.lidar3d_frame,
+            'imu_frame': self.imu_frame,
+            'lio_enabled': self.lio_enabled,
+            'lio_map_topic': self.lio_map_topic,
+            'lio_odom_topic': self.lio_odom_topic,
             'depth_frame': self.cloud_frame,
             'map3d_voxel': self.map3d_voxel,
             'map3d_max_range': self.map3d_max_range,
@@ -922,6 +1068,13 @@ class Gateway(Node):
             self.get_logger().error(f'地图保存失败（{safe_name}）：{last_error}')
             return False, last_error or '保存地图失败', None
 
+        # map_saver 默认写 free_thresh: 0.25，而未知区域像素是 205：
+        # (255-205)/255 = 0.196 < 0.25 会被 nav2_map_server 当成 FREE，
+        # 漏扫房间就悄悄变成可通行区域。写回 0.196 并补上归属标识。
+        try:
+            self._annotate_map_yaml(yaml_path)
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(f'地图元数据修正失败（不影响图片）：{exc}')
         for _path, bak in backups:
             try:
                 os.remove(bak)
@@ -929,6 +1082,21 @@ class Gateway(Node):
                 pass
         self.get_logger().info(f'地图已保存：{yaml_path}')
         return True, '地图已保存', yaml_path
+
+    def _annotate_map_yaml(self, yaml_path):
+        with open(yaml_path, 'r', encoding='utf-8') as fp:
+            meta = yaml.safe_load(fp) or {}
+        meta['mode'] = 'trinary'
+        meta['free_thresh'] = 0.196
+        meta.setdefault('occupied_thresh', 0.65)
+        meta['robot'] = self.profile.id or self.robot_id
+        world = os.path.basename(self.world) if self.world else ''
+        if world:
+            meta['world'] = world
+        tmp = f'{yaml_path}.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fp:
+            yaml.safe_dump(meta, fp, sort_keys=False, allow_unicode=True)
+        os.replace(tmp, yaml_path)
 
     @staticmethod
     def _restore_map_backups(backups):
@@ -947,6 +1115,7 @@ class Gateway(Node):
             # 新一局建图必须从空图开始（2D 栅格与 3D 点云一并清掉）
             self.clear_map_cache()
             self.cloud.reset()
+            self._reset_lio_state()
             extra = []
             if self.slam_params:
                 extra.append(f'slam_params_file:={self.slam_params}')
@@ -962,9 +1131,34 @@ class Gateway(Node):
                 self.get_logger().warn(
                     '仿真未运行，Nav2 可能无法获取 /scan 与 TF')
         ok, message = self.proc.start_mode(mode, extra)
+        if ok and mode == 'mapping':
+            lio_ok, lio_msg = self._start_lio()
+            if lio_ok:
+                message = f'{message}；{lio_msg}'
+            else:
+                self.get_logger().warn(f'3D LIO 启动失败：{lio_msg}')
         if ok and mode == 'navigation':
             message = f'{message}（{self.planner}）'
         return ok, message
+
+    def _start_lio(self):
+        if not self.lio_enabled or not self.lio_ready:
+            return False, '3D LIO 未启用'
+        try:
+            sim_time = 'true' if self.get_parameter(
+                'use_sim_time').get_parameter_value().bool_value else 'false'
+        except Exception:  # noqa: BLE001
+            sim_time = 'true'
+        extra = [
+            f'points_topic:={self.lidar3d_topic}',
+            f'imu_topic:={self.imu_topic}',
+            f'sensor_frame:={self.lidar3d_frame}',
+            f'imu_frame:={self.imu_frame}',
+            f'use_sim_time:={sim_time}',
+        ]
+        return self.proc.start_aux(
+            'lidar3d_lio', 'patrol_console/lidar3d_lio.launch.py', extra,
+            log_name='lio')
 
     def stop_mode(self):
         ok, message = self.proc.stop_mode()

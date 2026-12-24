@@ -34,6 +34,13 @@ def generate_launch_description():
 
     robot_description = ParameterValue(Command(['xacro ', model]), value_type=str)
 
+    world_assets = os.path.join(bringup_share, 'world', 'assets')
+    resource_path = ':'.join(p for p in (
+        world_assets,
+        os.environ.get('GAZEBO_RESOURCE_PATH', ''),
+        '/usr/share/gazebo-11',
+    ) if p)
+
     gzserver = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_share, 'launch', 'gzserver.launch.py')),
@@ -75,6 +82,7 @@ def generate_launch_description():
         # 部分 GNOME/Wayland 环境下 Qt 程序会因 gtk 主题插件崩溃
         SetEnvironmentVariable('XDG_CURRENT_DESKTOP', 'QT'),
         SetEnvironmentVariable('QT_QPA_PLATFORMTHEME', ''),
+        SetEnvironmentVariable('GAZEBO_RESOURCE_PATH', resource_path),
         DeclareLaunchArgument('robot', default_value='fishbot',
                               description='机器人 id（用于进程归属与模型实体名）'),
         DeclareLaunchArgument('model', default_value=default_model,

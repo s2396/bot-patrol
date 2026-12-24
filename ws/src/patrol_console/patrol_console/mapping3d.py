@@ -416,6 +416,8 @@ class CloudMapper:
         # 当前帧扫描（map 坐标系）与轨迹（xy）
         self._scan_points = np.zeros((0, 3), dtype=np.float32)
         self._traj = np.zeros((0, 2), dtype=np.float32)
+        # 外部 3D LiDAR LIO 地图接管后，不再往同一体素图里混入深度/激光点
+        self._external = False
         self._length = 0.0
         self._pose = None            # (x, y, yaw)
         self._prev_pose = None       # (x, y)
@@ -618,6 +620,8 @@ class CloudMapper:
         try:
             now = time.time()
             with self._lock:
+                if self._external:
+                    return
                 # 到达时间先记下来：用来判断「深度相机还活着」，
                 # 即便这一帧因节流被跳过，也不该让激光插进来
                 self._last_cloud = now
@@ -659,6 +663,8 @@ class CloudMapper:
             now = time.time()
             with self._lock:
                 self._scan_times.append(now)
+                if self._external:
+                    return
             ranges = np.asarray(msg.ranges, dtype=np.float32)
             if ranges.size == 0:
                 return
@@ -696,6 +702,46 @@ class CloudMapper:
             self._ingest(xyz, colors, now, 'scan')
         except Exception as exc:  # noqa: BLE001
             self._warn_once('scan', f'激光点云处理失败，已跳过：{exc}')
+
+    # ---------- 外部 3D LiDAR LIO 地图接管 ----------
+    def ingest_external(self, points, colors=None, source='lidar3d'):
+        """用 3D LiDAR LIO 的全局地图替换体素地图（已有配准位姿，无需再查 TF）。"""
+        points = np.asarray(points, dtype=np.float32).reshape(-1, 3)
+        if points.shape[0] == 0:
+            return 0
+        finite = np.isfinite(points).all(axis=1)
+        points = points[finite]
+        if points.shape[0] == 0:
+            return 0
+        if colors is not None:
+            colors = np.asarray(colors, dtype=np.uint8).reshape(-1, 3)
+            if colors.shape[0] != finite.shape[0]:
+                colors = None
+            else:
+                colors = colors[finite]
+        if colors is None:
+            # 没有 RGB 时按高度做暖色梯度，便于 WebGL 预览
+            z = np.clip((points[:, 2] + 0.1) / 1.3, 0.0, 1.0)
+            colors = np.stack([
+                (70 + 170 * z), (95 + 115 * z), (165 - 85 * z)
+            ], axis=1).clip(0, 255).astype(np.uint8)
+        self.voxels.reset()
+        added = self.voxels.add(points, colors)
+        now = time.time()
+        with self._lock:
+            self._external = True
+            self._source = str(source or 'lidar3d')
+            self._frames += 1
+            self._last_frame = now
+            if not self._started:
+                self._started = now
+            self._scan_points = points[:0].copy()
+        return added
+
+    @property
+    def external_active(self):
+        with self._lock:
+            return self._external
 
     # ---------- 对外 ----------
     def reset(self):
@@ -752,6 +798,7 @@ class CloudMapper:
             'alive': bool(last and now - last < 3.0),
             'age': round(now - last, 1) if last else None,
             'topic': self.points_topic,
+            'external': bool(self._external),
             'max_range': self.max_range,
             'duration': round(max(0.0, last - started), 1) if frames > 1 else 0.0,
             'length': round(length, 2),

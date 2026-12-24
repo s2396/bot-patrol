@@ -33,8 +33,8 @@ slam_toolbox:
     tf_buffer_duration: 30.
     stack_size_to_use: 40000000
     enable_interactive_mode: true
-    # 地图刷新间隔：建图页 2.5 秒轮询一次，5 秒刷新会让预览明显滞后
-    map_update_interval: 1.0
+    # 地图刷新间隔：自动探索每秒重新规划，0.5 秒发布一次让前沿更快消失
+    map_update_interval: 0.5
 
     # ==================== 栅格 ====================
     # 0.05 → 0.03：墙体更贴合，代价是内存约 ×2.8
@@ -45,22 +45,28 @@ slam_toolbox:
     max_laser_range: 8.0
 
     # ==================== 扫描抽样 ====================
-    # 雷达 10 Hz，每 0.2 s 处理一帧；位移/转角阈值同步调细，避免插入过稀
-    minimum_time_interval: 0.2
-    minimum_travel_distance: 0.2
-    minimum_travel_heading: 0.15
+    # 雷达 10 Hz，720 线；0.15 s 处理一帧、0.12 m 位移就插入新扫描，
+    # 避免慢速建图（自动探索 0.3 m/s）时扫描插入过稀、墙面不闭合
+    minimum_time_interval: 0.15
+    minimum_travel_distance: 0.12
+    minimum_travel_heading: 0.10
 
     # ==================== 匹配与回环 ====================
-    use_scan_matching: true
+    # 平台仿真的 planar_move / 轮式里程计不会漂移；开启 scan matching 后，
+    # 每帧微小的匹配噪声会累积成 map→odom 偏移（实测整屋走完偏移 4~5cm、
+    # 转角约 1°），整张图相对世界坐标错位、墙边出现假自由格。
+    # 仿真建图直接用无漂移里程计拼接，几何严格一致；真机可在自己的档案
+    # params.slam 指向带 scan matching / 回环的参数文件覆盖。
+    use_scan_matching: false
     use_scan_barycenter: true
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
     link_match_minimum_response_fine: 0.1
     link_scan_maximum_distance: 1.5
     loop_search_maximum_distance: 3.0
-    # 平台仿真采用运动学里程计（无漂移），而四居室等对称场景里相似房间
-    # 容易触发错误回环，把整张地图拉歪成重影/噪点；关闭回环闭合后仅保留
-    # 顺序扫描匹配约束，建图结果与真实几何严格一致。
+    # 平台仿真采用运动学里程计（无漂移），关闭 scan matching 后位姿已严格
+    # 等于真实几何；四居室等对称场景里相似房间容易触发错误回环，把整张地图
+    # 拉歪成重影/噪点，因此回环闭合也关闭。真机可在档案 params.slam 覆盖。
     do_loop_closing: false
     loop_match_minimum_chain_size: 10
     loop_match_maximum_variance_coarse: 3.0

@@ -7,6 +7,7 @@ import {
   state, mapMeta, robot, map3d, saveMap, saveMap3d, listMaps3d, deleteMap3d,
   listWorlds, setSelectedWorld, setMode, toggleSimulation, resetToHome,
   restartMapping, fetchMap3dFrame, fetchMap3dCloud, refreshLiveMap, notify,
+  startExplore, stopExplore,
 } from '../store.js';
 import { fmt, modeText } from '../format.js';
 
@@ -21,7 +22,7 @@ const VIEW_MODES = [
   { key: 'free', label: '自由' },
   { key: 'top', label: '俯视' },
 ];
-const SOURCE_TEXT = { depth: '深度相机', scan: '激光雷达' };
+const SOURCE_TEXT = { depth: '深度相机', scan: '激光雷达', lidar3d: '3D 激光雷达 LIO' };
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** 建图实时帧（P3DF）：24 字节头 + 点云 xyz + 扫描 xyz + 轨迹 xy + 点云 rgb */
@@ -92,6 +93,8 @@ export default {
     const mode = computed(() => robot.value.mode || 'idle');
     const simRunning = computed(() => !!robot.value.sim_running);
     const mapping = computed(() => mode.value === 'mapping');
+    const explore = computed(() => (state.status && state.status.explore) || {});
+    const exploring = computed(() => !!explore.value.running);
     const live = computed(() => !viewing.value);
     const has3d = computed(() => (map3d.value.voxels || 0) > 0);
     // 2D 栅格是否可用取决于实时 /map 是否在发布（建图中轮询刷新），
@@ -247,6 +250,11 @@ export default {
     }
 
     // ==================== 步骤操作 ====================
+    function toggleExplore() {
+      if (exploring.value) stopExplore();
+      else startExplore();
+    }
+
     function startMapping() {
       setMode('mapping').then(() => {
         shownVersion = -1;
@@ -279,7 +287,8 @@ export default {
       const name = mapName.value.trim() || namePlaceholder.value;
       const result = {
         name, has2d: false, has3d: false, points: 0,
-        width: 0, height: 0, res: 0, preview: '',
+        meshTriangles: 0, removedOutliers: 0, width: 0, height: 0, res: 0,
+        preview: '',
       };
       lastSaved.value = null;
       if (has2d.value) {
@@ -297,6 +306,8 @@ export default {
         if (saved3d) {
           result.has3d = true;
           result.points = saved3d.points || 0;
+          result.meshTriangles = saved3d.mesh_triangles || 0;
+          result.removedOutliers = saved3d.removed_outliers || 0;
         }
       }
       library.value = state.maps3d;
@@ -426,6 +437,7 @@ export default {
       LAYER_DEFS, VIEW_MODES, layers, viewMode, viewTab, pointSize, colorMode,
       mapName, namePlaceholder, nameInvalid, viewing, library, lastSaved,
       mode, simRunning, mapping, live, has2d, has3d, hasData, saving, canSave,
+      explore, exploring, toggleExplore,
       rasterSrc, pose, zRange, metrics, currentStep, notices, canSaveHint,
       waitTitle, waitHint,
       busy, fmt, modeText,
@@ -619,7 +631,20 @@ export default {
               <span class="chip" :class="mapping ? 'on' : ''">{{ mapping ? '可移动' : '待命' }}</span>
             </header>
             <TeleopPad bare />
-            <p class="note">建图要点：速度 ≤0.1 m/s、单次转向 ≤45°、起步前先静止 3 秒；撞墙后倒车再走，出现黑线就点「重开建图」</p>
+            <button class="btn wide" :class="exploring ? 'danger-ghost' : 'primary'"
+                    :disabled="!mapping || busy('explore')" @click="toggleExplore">
+              {{ exploring ? '停止自动探索' : '自动探索建图（推荐）' }}
+            </button>
+            <p class="note" v-if="exploring || explore.phase === 'done'"
+               :class="{ bad: explore.phase === 'error' }">
+              {{ explore.message }}
+              <template v-if="explore.known_ratio != null">
+                · 已知 {{ (explore.known_ratio * 100).toFixed(1) }}%
+                · 前沿 {{ explore.frontier_cells || 0 }} 格
+                · 已到 {{ explore.targets_reached || 0 }} 处
+              </template>
+            </p>
+            <p class="note" v-else>自动探索会按实时栅格前沿走遍所有可达房间；也可继续用遥控补扫。手动遥控建议速度 ≤0.1 m/s、单次转向 ≤45°、起步前先静止 3 秒；撞墙后倒车再走，出现黑线就点「重开建图」</p>
           </section>
 
           <section class="step" :class="{ current: currentStep === 4, done: !!lastSaved }">
@@ -641,7 +666,8 @@ export default {
               <div class="saved-text">
                 <b class="mono">{{ lastSaved.name }}</b>
                 <span v-if="lastSaved.has2d">2D 栅格 {{ lastSaved.width }}×{{ lastSaved.height }} px · {{ fmt(lastSaved.res, 3) }} m/px</span>
-                <span v-if="lastSaved.has3d">3D 点云 {{ lastSaved.points.toLocaleString() }} 点（PLY）</span>
+                <span v-if="lastSaved.has3d">3D 点云 {{ lastSaved.points.toLocaleString() }} 点（PLY，已剔除 {{ lastSaved.removedOutliers.toLocaleString() }} 离群点）</span>
+                <span v-if="lastSaved.meshTriangles">TSDF 网格 {{ lastSaved.meshTriangles.toLocaleString() }} 三角面（PLY/OBJ/TSDF）</span>
                 <span class="bad" v-if="!lastSaved.has2d">2D 栅格未保存（/map 不可用）</span>
               </div>
             </div>

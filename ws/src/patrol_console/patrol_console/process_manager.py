@@ -27,6 +27,7 @@ class ProcessManager:
         self._sim_proc = None
         self._mode_started = None
         self._sim_started = None
+        self._aux = {}
 
     # ==================== 状态 ====================
     @property
@@ -57,13 +58,16 @@ class ProcessManager:
             }
 
         mode = self._mode
-        return {
+        payload = {
             'simulation': _describe(self._sim_proc, self._sim_started,
                                     'simulation'),
             'mode': _describe(self._mode_proc, self._mode_started,
                               mode or 'mode'),
             'mode_name': mode,
         }
+        for name, item in self._aux.items():
+            payload[name] = _describe(item['proc'], item['started'], name)
+        return payload
 
     # ==================== 启动 / 停止 ====================
     def start_mode(self, mode, extra_args=()):
@@ -79,6 +83,7 @@ class ProcessManager:
             if mode == 'mapping':
                 self.kill_leftover_slam()
                 self.kill_stale_launches('slam.launch.py', '建图')
+                self.kill_stale_launches('lidar3d_lio.launch.py', '3D LIO')
             else:
                 self.kill_stale_launches('nav2.launch.py', '导航')
 
@@ -94,6 +99,8 @@ class ProcessManager:
             return True, f'{mode} 模式启动中'
 
     def stop_mode(self):
+        # 3D LIO 是建图模式的伴随进程，无论模式进程是否还在都先回收
+        self.stop_aux('lidar3d_lio')
         with self._lock:
             proc = self._mode_proc
             mode = self._mode
@@ -116,6 +123,39 @@ class ProcessManager:
                 self.kill_stale_launches('slam.launch.py', '建图')
             self._node.get_logger().info('已停止模式进程')
             return True, '已停止'
+
+    # ==================== 伴随进程（3D LIO 等） ====================
+    def start_aux(self, name, spec='', extra_args=(), log_name=None):
+        with self._lock:
+            existing = self._aux.get(name)
+            if existing is not None and existing['proc'].poll() is None:
+                return True, f'{name} 已在运行'
+            spec = spec or self.specs.get(name, '')
+            if not spec:
+                return False, f'未配置 {name} 的 launch 文件'
+            proc, log_path = self._spawn(
+                spec, list(extra_args), log_name or name)
+            self._aux[name] = {
+                'proc': proc, 'started': time.time(), 'log': log_path}
+            self._node.get_logger().info(f'{name} 启动中，日志：{log_path}')
+            return True, f'{name} 启动中'
+
+    def aux_running(self, name):
+        item = self._aux.get(name)
+        return item is not None and item['proc'].poll() is None
+
+    def stop_aux(self, name, timeout=8.0):
+        with self._lock:
+            item = self._aux.pop(name, None)
+        if item is None:
+            return True, f'{name} 未运行'
+        self._terminate(item['proc'], timeout=timeout)
+        self._node.get_logger().info(f'已停止伴随进程 {name}')
+        return True, f'{name} 已停止'
+
+    def stop_all_aux(self):
+        for name in list(self._aux.keys()):
+            self.stop_aux(name)
 
     def start_simulation(self, extra_args=()):
         with self._lock:
@@ -190,7 +230,8 @@ class ProcessManager:
         """开机就看一眼有没有上一轮留下的仿真/Nav2/建图进程。"""
         for pattern, label in (('gazebo.launch.py', '仿真'),
                                ('nav2.launch.py', '导航'),
-                               ('slam.launch.py', '建图')):
+                               ('slam.launch.py', '建图'),
+                               ('lidar3d_lio.launch.py', '3D LIO')):
             stale = self.find_stale_launches(pattern)
             if not stale:
                 continue
@@ -202,6 +243,10 @@ class ProcessManager:
     def _own_launch_pids(self):
         pids = set()
         for proc in (self._mode_proc, self._sim_proc):
+            if proc is not None and proc.poll() is None:
+                pids.add(proc.pid)
+        for item in self._aux.values():
+            proc = item.get('proc')
             if proc is not None and proc.poll() is None:
                 pids.add(proc.pid)
         return pids

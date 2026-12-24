@@ -5,13 +5,19 @@ HTTP 层只负责参数解析与 JSON 序列化，任何业务判断都留在这
 """
 import base64
 import io
+import json
 import os
 import time
 
+import numpy as np
 import yaml
 
+from .map_quality import evaluate_grid, evaluate_yaml
 from .map_utils import MapManager
+from .mapping_explore import CoverageExplorer
 from .mapping3d import encode_cloud, read_ply, write_ply
+from .pointcloud_mesh import (
+    reconstruct_pointcloud, write_mesh_ply, write_obj)
 from .runner import PatrolRunner
 from .store import RouteStore
 
@@ -33,9 +39,13 @@ class ConsoleApp:
         self.images_dir = os.path.abspath(os.path.expanduser(images_dir))
         self.maps_dir = os.path.abspath(os.path.expanduser(maps_dir))
         self.maps3d_dir = os.path.abspath(os.path.expanduser(maps3d_dir))
+        self.maps3d_mesh_dir = os.path.join(self.maps3d_dir, 'meshes')
+        self.maps3d_tsdf_dir = os.path.join(self.maps3d_dir, 'tsdf')
         os.makedirs(self.images_dir, exist_ok=True)
         os.makedirs(self.maps_dir, exist_ok=True)
         os.makedirs(self.maps3d_dir, exist_ok=True)
+        os.makedirs(self.maps3d_mesh_dir, exist_ok=True)
+        os.makedirs(self.maps3d_tsdf_dir, exist_ok=True)
 
         self.store = RouteStore(routes_dir, builtin_points_file)
         self.map = MapManager()
@@ -54,6 +64,7 @@ class ConsoleApp:
                 gateway.get_logger().warn(f'地图加载失败：{exc}')
 
         self.runner = PatrolRunner(gateway, self.store, self.images_dir)
+        self.explorer = CoverageExplorer(gateway)
         gateway.get_logger().info(
             f'控制台资源目录：{self.web_dir}；地图：{map_yaml or "未加载"}；'
             f'路线目录：{self.store.routes_dir}')
@@ -66,6 +77,7 @@ class ConsoleApp:
             'map': self.map_meta(),
             'robot': self.gateway.status(),
             'patrol': self.runner.status(),
+            'explore': self.explorer.status(),
             'image_count': self._count_images(),
             'routes': len(self.store.list_routes()),
             'map_error': self.map_error,
@@ -240,16 +252,28 @@ class ConsoleApp:
 
     # ==================== 模式 / 仿真（顺带清理地图缓存） ====================
     def start_mode(self, mode):
+        self.explorer.stop('建图/导航切换，自动探索已停止')
         if mode == 'mapping':
             self.reset_live_map()
         return self.gateway.start_mode(mode)
 
     def stop_mode(self):
+        self.explorer.stop('停止建图，自动探索已停止')
         was_mapping = self.gateway.status().get('mode') == 'mapping'
         result = self.gateway.stop_mode()
         if was_mapping:
             self.reset_live_map()
         return result
+
+    # ==================== 自动探索建图 ====================
+    def explore_status(self):
+        return self.explorer.status()
+
+    def start_explore(self):
+        return self.explorer.start()
+
+    def stop_explore(self):
+        return self.explorer.stop()
 
     def list_worlds(self):
         return self.gateway.list_worlds()
@@ -261,6 +285,7 @@ class ConsoleApp:
         return self.gateway.reset_to_home()
 
     def restart_mapping(self):
+        self.explorer.stop('重开建图，自动探索已停止')
         ok, message = self.gateway.restart_mapping()
         if ok:
             # 新一局从空图开始，页面上那张已经画花的地图必须一起丢掉
@@ -268,6 +293,7 @@ class ConsoleApp:
         return ok, message
 
     def stop_simulation(self):
+        self.explorer.stop('停止仿真，自动探索已停止')
         was_mapping = self.gateway.status().get('mode') == 'mapping'
         ok, message = self.gateway.stop_simulation()
         if ok and was_mapping:
@@ -321,6 +347,8 @@ class ConsoleApp:
             'height': height,
             'image': os.path.basename(image),
             'has_image': has_image,
+            'robot': str(meta.get('robot') or ''),
+            'world': str(meta.get('world') or ''),
             'size': stat.st_size,
             'mtime': int(stat.st_mtime),
             'time': time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime)),
@@ -361,6 +389,31 @@ class ConsoleApp:
         if not self.reload_map(path):
             raise ValueError(f'地图刷新失败：{self.map_error}')
         return self.map_meta()
+
+    def map_quality(self, name=''):
+        """评估当前实时/已加载地图，或指定已保存地图的质量指标。"""
+        if name:
+            raw = str(name).strip()
+            # /api/v1/map/save 会传绝对 yaml_path；不能让 _map_path 只取
+            # basename 而悄悄丢掉目录，也不能允许越出 maps_dir 的路径。
+            if os.path.isabs(raw) or os.sep in raw:
+                path = os.path.abspath(os.path.expanduser(raw))
+                base = os.path.realpath(self.maps_dir)
+                if os.path.commonpath([os.path.realpath(path), base]) != base:
+                    raise ValueError(f'地图路径不在地图库内：{name}')
+                if not os.path.isfile(path):
+                    raise FileNotFoundError(f'地图不存在：{name}')
+            else:
+                path = self._map_path(raw)
+            return evaluate_yaml(path)
+        meta = self.map.meta()
+        path = str(meta.get('yaml_path') or '')
+        if path and not path.startswith('<live:'):
+            return evaluate_yaml(path)
+        grid = self.gateway.map_grid(max_age=3.0)
+        if not grid:
+            raise ValueError('当前没有实时地图数据（未在建图或 /map 未发布）')
+        return evaluate_grid(grid)
 
     # ---------- 地图编辑（擦黑点/补墙）与另存 ----------
     def map_image_png(self, name):
@@ -424,6 +477,10 @@ class ConsoleApp:
             fp.write(f'P5\n{width} {height}\n255\n'.encode('ascii'))
             fp.write(image.tobytes())
 
+        free_thresh = float(meta.get('free_thresh', 0.196))
+        # 量化后的未知像素固定是 205（(255-205)/255≈0.196），阈值必须严格
+        # 小于 0.196，否则 nav2_map_server 会把未知当成自由区域。
+        free_thresh = min(free_thresh if free_thresh > 0 else 0.196, 0.196)
         new_meta = {
             'image': f'{safe}.pgm',
             'mode': str(meta.get('mode', 'trinary')),
@@ -432,8 +489,16 @@ class ConsoleApp:
                 float(value) for value in meta.get('origin', [0.0, 0.0, 0.0])],
             'negate': int(meta.get('negate', 0)),
             'occupied_thresh': float(meta.get('occupied_thresh', 0.65)),
-            'free_thresh': float(meta.get('free_thresh', 0.25)),
+            'free_thresh': free_thresh,
+            'robot': str(meta.get('robot') or
+                         self.gateway.profile.id or self.gateway.robot_id),
         }
+        # 另存沿用源图归属（ADR-0006）；仅旧图缺少 world 时才用当前会话补齐
+        world = str(meta.get('world') or '')
+        if not world and self.gateway.world:
+            world = os.path.basename(self.gateway.world)
+        if world:
+            new_meta['world'] = world
         with open(yaml_path, 'w', encoding='utf-8') as fp:
             fp.write(f'# 由 {os.path.basename(src)} 编辑另存\n')
             yaml.safe_dump(new_meta, fp, sort_keys=False, allow_unicode=True)
@@ -546,27 +611,165 @@ class ConsoleApp:
         items.sort(key=lambda item: item['mtime'], reverse=True)
         return items
 
-    def save_map3d(self, name):
-        xyz, colors = self.gateway.cloud.snapshot()
-        if xyz.shape[0] == 0:
-            raise ValueError('当前没有 3D 点云：先启动仿真与建图，让机器人走一圈')
+    def _safe_3d_name(self, name):
         raw_name = str(name or '').strip()
         safe = ''.join(char for char in raw_name if char.isalnum() or char in '-_')
         if raw_name and not safe:
             raise ValueError('3D 地图名只能是字母、数字、下划线与短横线')
-        safe = safe or time.strftime('map3d_%Y%m%d_%H%M%S')
+        return safe or time.strftime('map3d_%Y%m%d_%H%M%S')
+
+    def _mesh_files(self, safe):
+        return {
+            'mesh_ply': os.path.join(self.maps3d_mesh_dir, f'{safe}.ply'),
+            'mesh_obj': os.path.join(self.maps3d_mesh_dir, f'{safe}.obj'),
+            'tsdf_npz': os.path.join(self.maps3d_tsdf_dir, f'{safe}.npz'),
+            'meta_json': os.path.join(self.maps3d_mesh_dir, f'{safe}.json'),
+        }
+
+    def _run_reconstruction(self, xyz, colors, safe, source_label):
+        origins = self.gateway.lio_trajectory()
+        recon = reconstruct_pointcloud(
+            xyz, colors, origins=origins if origins else None)
+        stats = dict(recon['stats'])
+        stats.update({
+            'name': safe,
+            'source': source_label,
+            'origins': len(origins),
+            'tsdf_shape': [int(v) for v in stats.get('tsdf_shape', [])],
+            'time': time.strftime('%Y-%m-%d %H:%M:%S'),
+        })
+        files = self._mesh_files(safe)
+        world = os.path.basename(self.gateway.world) if self.gateway.world else ''
+        comments = [
+            'patrol_console tsdf mesh',
+            f'source {source_label}',
+            f'voxel {stats["tsdf_voxel"]}',
+            f'points {stats["filtered_points"]}',
+        ]
+        if world:
+            comments.append(f'world {world}')
+        write_mesh_ply(files['mesh_ply'], recon['vertices'], recon['faces'],
+                       comments=comments)
+        write_obj(files['mesh_obj'], recon['vertices'], recon['faces'],
+                  comments=comments)
+        tsdf_data = recon['tsdf']
+        np.savez_compressed(
+            files['tsdf_npz'],
+            tsdf=tsdf_data['tsdf'].astype(np.float16),
+            origin=np.asarray(tsdf_data['origin'], dtype=np.float64),
+            resolution=np.float64(tsdf_data['resolution']),
+            truncation=np.float64(tsdf_data['truncation']),
+            dims=np.asarray(tsdf_data['dims'], dtype=np.int32),
+        )
+        stats['mesh_ply'] = os.path.basename(files['mesh_ply'])
+        stats['mesh_obj'] = os.path.basename(files['mesh_obj'])
+        stats['tsdf_npz'] = os.path.basename(files['tsdf_npz'])
+        with open(files['meta_json'], 'w', encoding='utf-8') as fp:
+            json.dump(stats, fp, ensure_ascii=False, indent=2)
+        stats['files'] = files
+        return recon, stats
+
+    def save_map3d(self, name):
+        xyz, colors = self.gateway.cloud.snapshot()
+        if xyz.shape[0] == 0:
+            raise ValueError('当前没有 3D 点云：先启动仿真与建图，让机器人走一圈')
+        safe = self._safe_3d_name(name)
         path = self._map3d_path(safe)
         if os.path.exists(path):
             raise FileExistsError(f'3D 地图已存在：{safe}，换一个名字再保存')
         profile = self.gateway.profile
-        write_ply(
-            path, xyz, colors,
-            comments=('patrol_console 3d map',
-                      f'robot {profile.id or self.gateway.robot_id}',
-                      f'voxel {self.gateway.cloud.voxels.voxel}',
-                      f'saved {time.strftime("%Y-%m-%d %H:%M:%S")}'))
-        self.gateway.get_logger().info(f'3D 地图已保存：{path}')
-        return self._map3d_summary(path)
+        world = os.path.basename(self.gateway.world) if self.gateway.world else ''
+        source = 'lidar3d_lio' if self.gateway.cloud.external_active \
+            else 'depth_camera'
+        recon, stats = self._run_reconstruction(
+            xyz, colors, safe, source)
+        clean_xyz = recon['points']
+        clean_colors = recon['colors']
+        comments = [
+            'patrol_console 3d map (filtered)',
+            f'robot {profile.id or self.gateway.robot_id}',
+            f'source {source}',
+            f'raw_points {stats["input_points"]}',
+            f'removed_outliers {stats["removed_outliers"]}',
+            f'outlier_threshold {stats["outlier_threshold"]}',
+            f'mesh {stats["mesh_ply"]} triangles={stats["mesh_triangles"]}',
+        ]
+        if world:
+            comments.append(f'world {world}')
+        comments += [f'saved {stats["time"]}']
+        write_ply(path, clean_xyz, clean_colors, comments=comments)
+        summary = self._map3d_summary(path)
+        summary.update({
+            'raw_points': stats['input_points'],
+            'removed_outliers': stats['removed_outliers'],
+            'outlier_threshold': stats['outlier_threshold'],
+            'source': source,
+            'mesh_ply': stats['mesh_ply'],
+            'mesh_obj': stats['mesh_obj'],
+            'tsdf_npz': stats['tsdf_npz'],
+            'mesh_vertices': stats['mesh_vertices'],
+            'mesh_triangles': stats['mesh_triangles'],
+            'tsdf_shape': stats['tsdf_shape'],
+            'tsdf_voxel': stats['tsdf_voxel'],
+        })
+        self.gateway.get_logger().info(
+            f'3D 地图已保存：{path}（清洗 {stats["removed_outliers"]} 离群点，'
+            f'TSDF 网格 {stats["mesh_triangles"]} 三角面）')
+        return summary
+
+    def reconstruct_map3d(self, name=''):
+        """对当前实时 3D 点云做离群点过滤 + TSDF/Marching Cubes 网格重建。"""
+        xyz, colors = self.gateway.cloud.snapshot()
+        if xyz.shape[0] == 0:
+            raise ValueError('当前没有 3D 点云：先启动仿真与建图')
+        safe = self._safe_3d_name(name)
+        source = 'lidar3d_lio' if self.gateway.cloud.external_active \
+            else 'depth_camera'
+        recon, stats = self._run_reconstruction(xyz, colors, safe, source)
+        files = stats.pop('files', {})
+        stats['downloads'] = {
+            'mesh_ply': f'/api/v1/map3d/meshes/{safe}/ply',
+            'mesh_obj': f'/api/v1/map3d/meshes/{safe}/obj',
+            'tsdf_npz': f'/api/v1/map3d/meshes/{safe}/tsdf',
+        }
+        _ = (recon, files)
+        return stats
+
+    def list_meshes(self):
+        try:
+            names = sorted(os.listdir(self.maps3d_mesh_dir))
+        except OSError:
+            return []
+        items = []
+        for name in names:
+            if not name.endswith('.json') or name.startswith('.'):
+                continue
+            path = os.path.join(self.maps3d_mesh_dir, name)
+            try:
+                with open(path, 'r', encoding='utf-8') as fp:
+                    data = json.load(fp)
+                stat = os.stat(path)
+                data['mtime'] = int(stat.st_mtime)
+                items.append(data)
+            except Exception:  # noqa: BLE001
+                continue
+        items.sort(key=lambda item: item.get('mtime', 0), reverse=True)
+        return items
+
+    def mesh_file(self, name, fmt='ply'):
+        safe = os.path.basename(str(name or '').strip())
+        fmt = str(fmt or 'ply').lower()
+        if not safe or safe.startswith('.'):
+            raise ValueError('非法的网格名')
+        files = self._mesh_files(safe)
+        key = {'ply': 'mesh_ply', 'obj': 'mesh_obj',
+               'tsdf': 'tsdf_npz'}.get(fmt)
+        if key is None:
+            raise ValueError(f'不支持的网格格式：{fmt}')
+        path = files[key]
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f'网格文件不存在：{safe}.{fmt}')
+        return path
 
     def load_map3d(self, name):
         path = self._map3d_path(name)
@@ -587,6 +790,13 @@ class ConsoleApp:
         if not os.path.isfile(path):
             raise FileNotFoundError(f'3D 地图不存在：{name}')
         os.remove(path)
+        safe = os.path.splitext(os.path.basename(path))[0]
+        for companion in self._mesh_files(safe).values():
+            try:
+                if os.path.isfile(companion):
+                    os.remove(companion)
+            except OSError:
+                pass
         self.gateway.get_logger().info(f'3D 地图已删除：{path}')
         return os.path.basename(path)
 
@@ -749,6 +959,10 @@ class ConsoleApp:
     # ==================== 生命周期 ====================
     def shutdown(self):
         self.running = False
+        try:
+            self.explorer.stop('控制台退出，自动探索已停止')
+        except Exception:  # noqa: BLE001
+            pass
         if self.runner.status()['running']:
             self.runner.stop()
         # 控制台自己拉起的仿真/导航进程一并回收，避免孤儿进程

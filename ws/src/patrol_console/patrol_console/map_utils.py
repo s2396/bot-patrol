@@ -59,9 +59,12 @@ class MapManager:
             'origin': [float(value) for value in meta.get('origin', [0.0, 0.0, 0.0])],
             'negate': int(meta.get('negate', 0)),
             'occupied_thresh': float(meta.get('occupied_thresh', 0.65)),
-            'free_thresh': float(meta.get('free_thresh', 0.25)),
+            'free_thresh': float(meta.get('free_thresh', 0.196)),
             'version': int(os.path.getmtime(image_path) * 1000),
         }
+        for key in ('robot', 'world', 'mode'):
+            if meta.get(key) is not None:
+                new_meta[key] = str(meta.get(key))
 
         with self._lock:
             self._meta = new_meta

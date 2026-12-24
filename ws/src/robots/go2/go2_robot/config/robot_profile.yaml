@@ -48,6 +48,10 @@ interfaces:
   # 3D 建图：深度点云（可选；缺失时平台退回 2D 激光）
   depth_points: /depth_camera/points
   depth_frame: depth_camera_optical_frame
+  # 3D LiDAR（12 线）+ 6DoF IMU：LIO/GICP 建图与 3D 重建
+  lidar3d: /lidar3d/points
+  lidar3d_frame: lidar3d_link
+  imu_frame: imu_link
   scan_frame: laser_link
   costmap: /global_costmap/costmap
   plan: /plan
@@ -80,4 +84,4 @@ sim:
 # 能力档位：必需项缺失则禁止建图/导航，可选项缺失只禁用对应功能
 tiers:
   required: [scan, odom, map_frame, navigate_to_pose]
-  optional: [imu, camera, depth_points, costmap, plan]
+  optional: [imu, camera, depth_points, lidar3d, costmap, plan]

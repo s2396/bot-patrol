@@ -105,6 +105,9 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 return self._send_json(self.app.map_meta())
             if path == '/api/v1/map/image':
                 return self._png()
+            if path == '/api/v1/map/quality':
+                name = query.get('name', [''])[0]
+                return self._send_json(self.app.map_quality(name))
             if path == '/api/v1/costmap/image':
                 return self._costmap_png()
             if path == '/api/v1/map3d':
@@ -117,6 +120,15 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 return self._cloud_binary(self.app.map3d_frame(limit))
             if path == '/api/v1/map3d/library':
                 return self._send_json({'maps': self.app.list_maps3d()})
+            if path == '/api/v1/map3d/meshes':
+                return self._send_json({'meshes': self.app.list_meshes()})
+            match = re.match(
+                r'^/api/v1/map3d/meshes/([^/]+)/(ply|obj|tsdf)$', path)
+            if match:
+                return self._mesh_file(
+                    unquote(match.group(1)), match.group(2))
+            if path == '/api/v1/mapping/explore':
+                return self._send_json(self.app.explore_status())
             match = re.match(
                 r'^/api/v1/map3d/library/([^/]+)/(cloud|file)$', path)
             if match:
@@ -183,8 +195,12 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     return self._fail(message, 500)
                 self.app.reload_map(yaml_path)
                 self.app.gateway.set_navigation_map(yaml_path)
+                try:
+                    quality = self.app.map_quality(yaml_path)
+                except Exception as exc:  # noqa: BLE001
+                    quality = {'error': str(exc)}
                 return self._ok(message, yaml=yaml_path,
-                                map=self.app.map_meta())
+                                map=self.app.map_meta(), quality=quality)
 
             if path == '/api/v1/map/live':
                 meta = self.app.live_map()
@@ -276,6 +292,15 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     body.get('linear', 0.0), body.get('angular', 0.0))
                 return self._ok('已发送', linear=linear, angular=angular)
 
+            if path == '/api/v1/mapping/explore':
+                if str(body.get('action', 'start')).lower() == 'stop':
+                    ok, message = self.app.stop_explore()
+                else:
+                    ok, message = self.app.start_explore()
+                if not ok:
+                    return self._fail(message, 409)
+                return self._ok(message, explore=self.app.explore_status())
+
             if path == '/api/v1/maps/load':
                 meta = self.app.load_map(body.get('name', ''))
                 return self._ok(f'地图已加载：{body.get("name", "")}', map=meta)
@@ -297,6 +322,10 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if path == '/api/v1/map3d/save':
                 summary = self.app.save_map3d(body.get('name', ''))
                 return self._ok(f'3D 地图已保存：{summary["name"]}', map=summary)
+            if path == '/api/v1/map3d/reconstruct':
+                stats = self.app.reconstruct_map3d(body.get('name', ''))
+                return self._ok(
+                    f'3D 重建完成：{stats["mesh_triangles"]} 三角面', recon=stats)
 
             match = re.match(r'^/api/v1/routes/([^/]+)/points$', path)
             if match:
@@ -440,6 +469,25 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Map-Version', str(version))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _mesh_file(self, name, fmt):
+        path = self.app.mesh_file(name, fmt)
+        ctype = {
+            'ply': 'application/octet-stream',
+            'obj': 'text/plain; charset=utf-8',
+            'tsdf': 'application/octet-stream',
+        }.get(fmt, 'application/octet-stream')
+        with open(path, 'rb') as fp:
+            body = fp.read()
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header(
+            'Content-Disposition',
+            f'attachment; filename="{os.path.basename(path)}"')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(body)
 

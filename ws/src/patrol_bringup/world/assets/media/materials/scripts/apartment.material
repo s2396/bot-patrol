@@ -1,0 +1,201 @@
+// 四居室公寓暖色系材质（无蓝/绿，日常暖色）
+material Apartment/OakFloor
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.96 0.94 0.91 1
+      diffuse 1 1 1 1
+      specular 0.03 0.03 0.03 1 6
+      texture_unit { texture floor_oak.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/WoodOak
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.94 0.92 0.89 1
+      diffuse 1 1 1 1
+      specular 0.08 0.07 0.06 1 10
+      texture_unit { texture wood_oak.png
+        filtering trilinear }
+    }
+  }
+}
+
+material Apartment/WoodWalnut
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.92 0.90 0.88 1
+      diffuse 1 1 1 1
+      specular 0.10 0.08 0.07 1 12
+      texture_unit { texture wood_walnut.png
+        filtering trilinear }
+    }
+  }
+}
+
+material Apartment/RugLiving
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.96 0.95 0.93 1
+      diffuse 1 1 1 1
+      specular 0.01 0.01 0.01 1 2
+      texture_unit { texture rug_living.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/RugTerracotta
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.96 0.95 0.93 1
+      diffuse 1 1 1 1
+      specular 0.01 0.01 0.01 1 2
+      texture_unit { texture rug_terracotta.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/RugTaupe
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.96 0.95 0.93 1
+      diffuse 1 1 1 1
+      specular 0.01 0.01 0.01 1 2
+      texture_unit { texture rug_taupe.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/RugOchre
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.96 0.95 0.93 1
+      diffuse 1 1 1 1
+      specular 0.01 0.01 0.01 1 2
+      texture_unit { texture rug_ochre.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/KitchenTile
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.95 0.93 0.90 1
+      diffuse 1 1 1 1
+      specular 0.12 0.11 0.10 1 18
+      texture_unit { texture kitchen_tile.png
+        filtering trilinear }
+    }
+  }
+}
+
+material Apartment/ArtSunset
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.98 0.97 0.95 1
+      diffuse 1 1 1 1
+      specular 0.02 0.02 0.02 1 4
+      texture_unit { texture art_sunset.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/ArtHills
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.98 0.97 0.95 1
+      diffuse 1 1 1 1
+      specular 0.02 0.02 0.02 1 4
+      texture_unit { texture art_hills.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/ArtArches
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.98 0.97 0.95 1
+      diffuse 1 1 1 1
+      specular 0.02 0.02 0.02 1 4
+      texture_unit { texture art_arches.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}
+
+material Apartment/ArtLines
+{
+  receive_shadows on
+  technique
+  {
+    pass
+    {
+      ambient 0.98 0.97 0.95 1
+      diffuse 1 1 1 1
+      specular 0.02 0.02 0.02 1 4
+      texture_unit { texture art_lines.png
+        filtering trilinear
+        tex_address_mode clamp }
+    }
+  }
+}

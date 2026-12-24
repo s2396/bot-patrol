@@ -33,13 +33,15 @@ amcl:
     save_pose_rate: 0.5
     sigma_hit: 0.2
     tf_broadcast: true
-    # 本机 4 核跑 Gazebo + 全套 Nav2 时，AMCL 回调偶尔排队 1~2s；
-    # 注意：不能把 transform_tolerance 调大。map->odom 的时间戳会按此值
-    # 后置到未来（如 3.0 时整条 map->laser_link TF 链的最早数据都在未来），
-    # 导致 tf2 Message Filter 判定所有激光消息"早于 TF 缓存全部数据"而丢弃，
-    # AMCL 位姿与 costmap 均无法更新。TF 缓存保留 10s 历史，回调稍慢不影响查询，
-    # 保持与未知/默认一致的 0.2s。
-    transform_tolerance: 0.2
+    # AMCL 发布 map->odom 时会把时间戳按此值后置到未来，用于补偿本机的
+    # 定位/TF 处理延迟（4 核跑 Gazebo + 全套 Nav2 时约 1s）：
+    #   - 太小（0.0/0.2）：map->odom 落后当前时间，costmap/控制器报
+    #     "Transform data too old"，AMCL 位姿更新慢甚至假成功；
+    #   - 太大（3.0）：整条 map->laser_link TF 链的最早数据落在未来，
+    #     tf2 Message Filter 把所有激光判为"早于 TF 缓存全部数据"而丢弃，
+    #     位姿恒为初始位姿、导航永久 pending。
+    # 1.0 与 DWB / costmap 的 transform_tolerance 配合，实测可稳定收敛。
+    transform_tolerance: 1.0
     # 更新死区调小：复位（瞬移）后哪怕只挪几厘米，AMCL 也会立刻纠正，
     # 避免地图箭头长时间停在被瞬移前的旧位置；置 0 让 map->odom TF 每帧雷达
     # 都刷新，避免低速/原地旋转时 TF 过期导致控制器误判到达
@@ -189,7 +191,10 @@ controller_server:
       sim_time: 1.7
       linear_granularity: 0.05
       angular_granularity: 0.025
-      transform_tolerance: 0.2
+      # AMCL 的 map->odom 在 4 核 Gazebo 下可能滞后 0.7~1s；
+      # 容差太小会导致 nav_2d_utils::transformPose 报 "Transform data too old"
+      # 并让控制器误判 "Reached the goal"（假成功）。
+      transform_tolerance: 1.5
       xy_goal_tolerance: 0.25
       trans_stopped_velocity: 0.25
       short_circuit_trajectory_evaluation: True
@@ -214,6 +219,7 @@ local_costmap:
       global_frame: odom
       robot_base_frame: base_link
       use_sim_time: True
+      transform_tolerance: 1.0
       rolling_window: true
       width: 3
       height: 3
@@ -254,6 +260,7 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: True
+      transform_tolerance: 1.0
       footprint: "[ [0.28, 0.18], [0.28, -0.18], [-0.28, -0.18], [-0.28, 0.18] ]"
       resolution: 0.05
       track_unknown_space: true
@@ -335,7 +342,7 @@ behavior_server:
       plugin: "nav2_behaviors/AssistedTeleop"
     global_frame: odom
     robot_base_frame: base_link
-    transform_tolerance: 0.1
+    transform_tolerance: 1.0
     use_sim_time: true
     simulate_ahead_time: 2.0
     max_rotational_vel: 1.0

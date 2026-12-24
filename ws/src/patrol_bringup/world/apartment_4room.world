@@ -1,45 +1,72 @@
 <?xml version="1.0" ?>
-<!-- 四居室公寓仿真世界（10m x 8m，含家具，建图测试场景）
-     布局：中间为客厅 + 餐厅/开放厨房（x ∈ [-2, 2]），四角为四个房间：
-       - 西北：主卧（双人床 + 床头柜 + 衣柜）
-       - 西南：书房（书桌 + 椅子 + 书架 + 储物柜）
-       - 东北：次卧（单人床 + 床头柜 + 衣柜）
-       - 东南：客卧/办公（床 + 书桌 + 椅子 + 储物柜）
-     四面房间门洞宽 0.9m，均可从中央客厅进入；家具高度 ≥0.4m，
-     可被 2D 激光（离地约 0.17m）与 3D 深度点云同时扫描到。
--->
+<!-- 四居室公寓仿真世界（10m x 8m）· 日常暖色系
+     结构与碰撞布局保持不变（墙体/门洞/家具位置与尺寸与原版一致）；
+     仅重配暖色材质、木地板、地毯、暖光灯具与软装，去掉全部高饱和蓝/绿。
+     布局：中央客厅 + 餐厅/开放厨房；四角为主卧/书房/次卧/客卧，
+     四面房间门洞宽 0.9m，家具高度 ≥0.4m，可被 2D 激光与 3D 深度点云扫描。 -->
 <sdf version="1.6">
   <world name="apartment_4room">
-
     <include>
       <uri>model://sun</uri>
     </include>
-    <include>
-      <uri>model://ground_plane</uri>
-    </include>
-
     <!-- 打开时俯视整个户型 -->
+    <model name="ground_plane_warm">
+      <static>true</static>
+      <pose>0 0 -0.02 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <box>
+              <size>30 24 0.04</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>100</mu>
+                <mu2>50</mu2>
+              </ode>
+            </friction>
+            <contact>
+              <ode>
+                <kp>1000000000000</kp>
+                <kd>1</kd>
+              </ode>
+            </contact>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box>
+              <size>30 24 0.04</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.760 0.710 0.640 1</ambient>
+            <diffuse>0.760 0.710 0.640 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+      </link>
+    </model>
     <gui fullscreen="0">
       <camera name="user_camera">
-        <pose frame="">0 -8.6 9.8 0 1.02 0</pose>
+        <pose frame="">-4.8 -9.8 9.2 0 0.690 1.115</pose>
         <view_controller>orbit</view_controller>
         <projection_type>perspective</projection_type>
       </camera>
     </gui>
-
     <scene>
+      <ambient>0.64 0.58 0.50 1</ambient>
+      <background>0.17 0.14 0.12 1</background>
       <shadows>false</shadows>
-      <ambient>0.55 0.58 0.62 1</ambient>
-      <background>0.08 0.10 0.14 1</background>
     </scene>
-
     <!-- 与 fishbot_world 保持相同的物理步长，避免撞墙时接触求解发散 -->
     <physics name="default_physics" type="ode">
       <max_step_size>0.002</max_step_size>
       <real_time_factor>1.0</real_time_factor>
       <real_time_update_rate>500</real_time_update_rate>
     </physics>
-
     <!-- ==================== 外墙（10m x 8m，墙高 1.0m 厚 0.12m） ==================== -->
     <model name="outer_wall_north">
       <static>true</static>
@@ -47,18 +74,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>10.0 0.12 1.0</size></box>
+            <box>
+              <size>10.0 0.12 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>10.0 0.12 1.0</size></box>
+            <box>
+              <size>10.0 0.12 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Grey</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -69,18 +99,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>10.0 0.12 1.0</size></box>
+            <box>
+              <size>10.0 0.12 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>10.0 0.12 1.0</size></box>
+            <box>
+              <size>10.0 0.12 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Grey</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -91,18 +124,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 8.0 1.0</size></box>
+            <box>
+              <size>0.12 8.0 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 8.0 1.0</size></box>
+            <box>
+              <size>0.12 8.0 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Grey</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -113,23 +149,25 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 8.0 1.0</size></box>
+            <box>
+              <size>0.12 8.0 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 8.0 1.0</size></box>
+            <box>
+              <size>0.12 8.0 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Grey</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 室内隔墙 ==================== -->
     <!-- 西/东两侧房间之间的横向隔墙（y = 0） -->
     <model name="wall_west_mid">
@@ -138,18 +176,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>3.0 0.12 1.0</size></box>
+            <box>
+              <size>3.0 0.12 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>3.0 0.12 1.0</size></box>
+            <box>
+              <size>3.0 0.12 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -160,18 +201,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>3.0 0.12 1.0</size></box>
+            <box>
+              <size>3.0 0.12 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>3.0 0.12 1.0</size></box>
+            <box>
+              <size>3.0 0.12 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -183,18 +227,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -205,18 +252,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 3.9 1.0</size></box>
+            <box>
+              <size>0.12 3.9 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 3.9 1.0</size></box>
+            <box>
+              <size>0.12 3.9 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -227,18 +277,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -250,18 +303,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -272,18 +328,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 3.9 1.0</size></box>
+            <box>
+              <size>0.12 3.9 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 3.9 1.0</size></box>
+            <box>
+              <size>0.12 3.9 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -294,23 +353,25 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.12 1.15 1.0</size></box>
+            <box>
+              <size>0.12 1.15 1.0</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/PaintedWall</name>
-            </script>
+            <ambient>0.940 0.890 0.820 1</ambient>
+            <diffuse>0.940 0.890 0.820 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 西北 · 主卧 ==================== -->
     <model name="nw_bed_frame">
       <static>true</static>
@@ -318,17 +379,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.6 2.0 0.36</size></box>
+            <box>
+              <size>1.6 2.0 0.36</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.6 2.0 0.36</size></box>
+            <box>
+              <size>1.6 2.0 0.36</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodOak</name>
             </script>
           </material>
         </visual>
@@ -340,18 +405,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.5 1.88 0.12</size></box>
+            <box>
+              <size>1.5 1.88 0.12</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.5 1.88 0.12</size></box>
+            <box>
+              <size>1.5 1.88 0.12</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Blue</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -362,18 +430,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.9 0.4 0.1</size></box>
+            <box>
+              <size>0.9 0.4 0.1</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.9 0.4 0.1</size></box>
+            <box>
+              <size>0.9 0.4 0.1</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/White</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -384,23 +455,26 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.45 0.45 0.5</size></box>
+            <box>
+              <size>0.45 0.45 0.5</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.45 0.45 0.5</size></box>
+            <box>
+              <size>0.45 0.45 0.5</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodWalnut</name>
             </script>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 西南 · 书房 ==================== -->
     <model name="sw_desk">
       <static>true</static>
@@ -408,17 +482,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.6 1.5 0.75</size></box>
+            <box>
+              <size>0.6 1.5 0.75</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.6 1.5 0.75</size></box>
+            <box>
+              <size>0.6 1.5 0.75</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodOak</name>
             </script>
           </material>
         </visual>
@@ -430,18 +508,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.44 0.44 0.44</size></box>
+            <box>
+              <size>0.44 0.44 0.44</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.44 0.44 0.44</size></box>
+            <box>
+              <size>0.44 0.44 0.44</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/DarkGrey</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -452,23 +533,25 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.08 0.44 0.5</size></box>
+            <box>
+              <size>0.08 0.44 0.5</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.08 0.44 0.5</size></box>
+            <box>
+              <size>0.08 0.44 0.5</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/DarkGrey</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 东北 · 次卧 ==================== -->
     <model name="ne_bed_frame">
       <static>true</static>
@@ -476,17 +559,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.55 1.95 0.36</size></box>
+            <box>
+              <size>1.55 1.95 0.36</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.55 1.95 0.36</size></box>
+            <box>
+              <size>1.55 1.95 0.36</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodOak</name>
             </script>
           </material>
         </visual>
@@ -498,18 +585,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.45 1.83 0.12</size></box>
+            <box>
+              <size>1.45 1.83 0.12</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.45 1.83 0.12</size></box>
+            <box>
+              <size>1.45 1.83 0.12</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Green</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -520,18 +610,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.85 0.38 0.1</size></box>
+            <box>
+              <size>0.85 0.38 0.1</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.85 0.38 0.1</size></box>
+            <box>
+              <size>0.85 0.38 0.1</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/White</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -542,23 +635,26 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.45 0.45 0.5</size></box>
+            <box>
+              <size>0.45 0.45 0.5</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.45 0.45 0.5</size></box>
+            <box>
+              <size>0.45 0.45 0.5</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodWalnut</name>
             </script>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 东南 · 客卧/办公 ==================== -->
     <model name="se_bed_frame">
       <static>true</static>
@@ -566,17 +662,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.4 1.95 0.36</size></box>
+            <box>
+              <size>1.4 1.95 0.36</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.4 1.95 0.36</size></box>
+            <box>
+              <size>1.4 1.95 0.36</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodOak</name>
             </script>
           </material>
         </visual>
@@ -588,18 +688,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.3 1.83 0.12</size></box>
+            <box>
+              <size>1.3 1.83 0.12</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.3 1.83 0.12</size></box>
+            <box>
+              <size>1.3 1.83 0.12</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Orange</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -610,18 +713,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.85 0.38 0.1</size></box>
+            <box>
+              <size>0.85 0.38 0.1</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.85 0.38 0.1</size></box>
+            <box>
+              <size>0.85 0.38 0.1</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/White</name>
-            </script>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -632,23 +738,26 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.0 0.55 0.75</size></box>
+            <box>
+              <size>1.0 0.55 0.75</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.0 0.55 0.75</size></box>
+            <box>
+              <size>1.0 0.55 0.75</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodOak</name>
             </script>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 中央 · 客厅 ==================== -->
     <model name="sofa_base">
       <static>true</static>
@@ -656,18 +765,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>2.2 0.65 0.42</size></box>
+            <box>
+              <size>2.2 0.65 0.42</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>2.2 0.65 0.42</size></box>
+            <box>
+              <size>2.2 0.65 0.42</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Blue</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -678,18 +790,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>2.2 0.2 0.5</size></box>
+            <box>
+              <size>2.2 0.2 0.5</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>2.2 0.2 0.5</size></box>
+            <box>
+              <size>2.2 0.2 0.5</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Blue</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -700,18 +815,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.18 0.65 0.25</size></box>
+            <box>
+              <size>0.18 0.65 0.25</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.18 0.65 0.25</size></box>
+            <box>
+              <size>0.18 0.65 0.25</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Blue</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -722,18 +840,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.18 0.65 0.25</size></box>
+            <box>
+              <size>0.18 0.65 0.25</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.18 0.65 0.25</size></box>
+            <box>
+              <size>0.18 0.65 0.25</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Blue</name>
-            </script>
+            <ambient>0.730 0.540 0.380 1</ambient>
+            <diffuse>0.730 0.540 0.380 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
@@ -744,17 +865,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>0.35 1.1 0.85</size></box>
+            <box>
+              <size>0.35 1.1 0.85</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>0.35 1.1 0.85</size></box>
+            <box>
+              <size>0.35 1.1 0.85</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodWalnut</name>
             </script>
           </material>
         </visual>
@@ -766,23 +891,27 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <cylinder><radius>0.16</radius><length>0.7</length></cylinder>
+            <cylinder>
+              <radius>0.16</radius>
+              <length>0.7</length>
+            </cylinder>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <cylinder><radius>0.16</radius><length>0.7</length></cylinder>
+            <cylinder>
+              <radius>0.16</radius>
+              <length>0.7</length>
+            </cylinder>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Green</name>
-            </script>
+            <ambient>0.740 0.440 0.330 1</ambient>
+            <diffuse>0.740 0.440 0.330 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
     </model>
-
     <!-- ==================== 中央 · 餐厅 / 开放厨房 ==================== -->
     <model name="dining_table">
       <static>true</static>
@@ -790,17 +919,21 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>1.2 0.75 0.75</size></box>
+            <box>
+              <size>1.2 0.75 0.75</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>1.2 0.75 0.75</size></box>
+            <box>
+              <size>1.2 0.75 0.75</size>
+            </box>
           </geometry>
           <material>
             <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/Wood</name>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/WoodWalnut</name>
             </script>
           </material>
         </visual>
@@ -812,22 +945,2040 @@
       <link name="link">
         <collision name="collision">
           <geometry>
-            <box><size>2.3 0.55 0.9</size></box>
+            <box>
+              <size>2.3 0.55 0.9</size>
+            </box>
           </geometry>
         </collision>
         <visual name="visual">
           <geometry>
-            <box><size>2.3 0.55 0.9</size></box>
+            <box>
+              <size>2.3 0.55 0.9</size>
+            </box>
           </geometry>
           <material>
-            <script>
-              <uri>file://media/materials/scripts/gazebo.material</uri>
-              <name>Gazebo/White</name>
-            </script>
+            <ambient>0.840 0.770 0.680 1</ambient>
+            <diffuse>0.840 0.770 0.680 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
           </material>
         </visual>
       </link>
     </model>
-
+    <model name="decor_warm_home">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      <link name="link">
+        <visual name="v1">
+          <pose>0 0 -0.001 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>10.0 8.0 0.01</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/OakFloor</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v2">
+          <pose>0.0 2.05 0.009 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>2.35 1.45 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/RugLiving</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v3">
+          <pose>-3.15 2.35 0.009 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.45 1.65 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/RugTerracotta</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v4">
+          <pose>3.2 2.3 0.009 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.35 1.55 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/RugOchre</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v5">
+          <pose>-3.35 -2.15 0.009 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.7 1.6 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/RugTaupe</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v6">
+          <pose>3.25 -2.45 0.009 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.35 1.6 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/RugTerracotta</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v7">
+          <pose>0.0 3.933 0.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>3.55 0.012 1.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.780 0.560 0.460 1</ambient>
+            <diffuse>0.780 0.560 0.460 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v8">
+          <pose>-3.85 3.933 0.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.75 0.012 1.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.810 0.670 0.570 1</ambient>
+            <diffuse>0.810 0.670 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v9">
+          <pose>3.85 3.933 0.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.7 0.012 1.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.860 0.760 0.630 1</ambient>
+            <diffuse>0.860 0.760 0.630 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v10">
+          <pose>-4.933 -2.2 0.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.012 1.75 1.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.810 0.670 0.570 1</ambient>
+            <diffuse>0.810 0.670 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v11">
+          <pose>4.933 -2.7 0.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.012 2.05 1.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.860 0.760 0.630 1</ambient>
+            <diffuse>0.860 0.760 0.630 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v12">
+          <pose>-0.1 -3.933 0.93 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>2.3 0.012 0.14</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/KitchenTile</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v13">
+          <pose>0.0 3.908 0.8 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.99 0.03 0.33</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v14">
+          <pose>0.0 3.89 0.8 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.92 0.01 0.26</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtHills</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v15">
+          <pose>1.908 -0.55 0.68 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.03 0.77 0.45</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v16">
+          <pose>1.89 -0.55 0.68 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.7 0.38</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtSunset</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v17">
+          <pose>-3.85 3.908 0.82 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.69 0.03 0.29000000000000004</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v18">
+          <pose>-3.85 3.89 0.82 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.62 0.01 0.22</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtArches</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v19">
+          <pose>3.85 3.908 0.82 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.6699999999999999 0.03 0.29000000000000004</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v20">
+          <pose>3.85 3.89 0.82 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.6 0.01 0.22</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtLines</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v21">
+          <pose>-4.91 -2.2 0.885 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.03 0.6200000000000001 0.23</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v22">
+          <pose>-4.892 -2.2 0.885 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.55 0.16</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtArches</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v23">
+          <pose>4.91 -2.55 0.78 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.03 0.6499999999999999 0.31</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v24">
+          <pose>4.892 -2.55 0.78 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.58 0.24</size>
+            </box>
+          </geometry>
+          <material>
+            <script>
+              <uri>file://media/materials/scripts/apartment.material</uri>
+              <name>Apartment/ArtHills</name>
+            </script>
+          </material>
+        </visual>
+        <visual name="v25">
+          <pose>-0.72 3.3 0.47 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.66 0.52 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v26">
+          <pose>0.0 3.3 0.47 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.66 0.52 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v27">
+          <pose>0.72 3.3 0.47 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.66 0.52 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v28">
+          <pose>-0.72 3.585 0.7 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.64 0.13 0.3</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v29">
+          <pose>0.0 3.585 0.7 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.64 0.13 0.3</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v30">
+          <pose>0.72 3.585 0.7 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.64 0.13 0.3</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v31">
+          <pose>-0.92 3.47 0.66 -0.12 0 0.28</pose>
+          <geometry>
+            <box>
+              <size>0.34 0.12 0.3</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v32">
+          <pose>0.92 3.47 0.65 -0.12 0 -0.25</pose>
+          <geometry>
+            <box>
+              <size>0.32 0.12 0.28</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v33">
+          <pose>0.96 3.32 0.545 0 0 0.1</pose>
+          <geometry>
+            <box>
+              <size>0.36 0.3 0.05</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.720 0.650 0.570 1</ambient>
+            <diffuse>0.720 0.650 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v34">
+          <pose>-3.85 2.46 0.505 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.46 1.18 0.07</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.770 0.570 0.480 1</ambient>
+            <diffuse>0.770 0.570 0.480 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v35">
+          <pose>-3.85 2.0 0.51 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.48 0.3 0.075</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v36">
+          <pose>-4.18 3.34 0.55 -0.15 0 0.22</pose>
+          <geometry>
+            <box>
+              <size>0.32 0.12 0.28</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v37">
+          <pose>-3.55 3.34 0.55 -0.15 0 -0.2</pose>
+          <geometry>
+            <box>
+              <size>0.3 0.12 0.26</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v38">
+          <pose>3.85 2.43 0.505 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.41 1.14 0.07</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v39">
+          <pose>3.85 2.02 0.51 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.43 0.28 0.075</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v40">
+          <pose>3.55 3.3 0.55 -0.15 0 0.22</pose>
+          <geometry>
+            <box>
+              <size>0.32 0.12 0.28</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v41">
+          <pose>4.15 3.3 0.55 -0.15 0 -0.2</pose>
+          <geometry>
+            <box>
+              <size>0.3 0.12 0.26</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v42">
+          <pose>4.15 -2.56 0.505 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.26 1.14 0.07</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.720 0.650 0.570 1</ambient>
+            <diffuse>0.720 0.650 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v43">
+          <pose>4.15 -1.98 0.51 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>1.28 0.28 0.075</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v44">
+          <pose>4.15 -3.22 0.55 -0.15 0 0.18</pose>
+          <geometry>
+            <box>
+              <size>0.32 0.12 0.28</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v45">
+          <pose>-2.75 3.5 0.514 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.055</radius>
+              <length>0.028</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v46">
+          <pose>-2.75 3.5 0.608 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.016</radius>
+              <length>0.16</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v47">
+          <pose>-2.75 3.5 0.763 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.105</radius>
+              <length>0.15</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>1.000 0.870 0.660 1</ambient>
+            <diffuse>1.000 0.870 0.660 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+            <emissive>0.600 0.400 0.180 1</emissive>
+          </material>
+        </visual>
+        <visual name="v48">
+          <pose>-2.75 3.5 0.8380000000000001 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.022</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v49">
+          <pose>-2.7 3.36 0.514 0 0 0.25</pose>
+          <geometry>
+            <box>
+              <size>0.2 0.26 0.028</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v50">
+          <pose>-2.7 3.36 0.54 0 0 0.18</pose>
+          <geometry>
+            <box>
+              <size>0.18 0.22 0.024</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v51">
+          <pose>2.65 3.5 0.514 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.05225</radius>
+              <length>0.028</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v52">
+          <pose>2.65 3.5 0.604 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.0152</radius>
+              <length>0.152</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v53">
+          <pose>2.65 3.5 0.7512500000000001 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.09974999999999999</radius>
+              <length>0.1425</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>1.000 0.870 0.660 1</ambient>
+            <diffuse>1.000 0.870 0.660 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+            <emissive>0.600 0.400 0.180 1</emissive>
+          </material>
+        </visual>
+        <visual name="v54">
+          <pose>2.65 3.5 0.8225 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.0209</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v55">
+          <pose>2.62 3.33 0.555 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.055</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v56">
+          <pose>2.62 3.33 0.65 0 0.2 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012</radius>
+              <length>0.2</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v57">
+          <pose>-1.88 -0.3 0.864 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.04675</radius>
+              <length>0.028</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v58">
+          <pose>-1.88 -0.3 0.946 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.0136</radius>
+              <length>0.136</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v59">
+          <pose>-1.88 -0.3 1.07775 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.08925</radius>
+              <length>0.1275</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>1.000 0.870 0.660 1</ambient>
+            <diffuse>1.000 0.870 0.660 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+            <emissive>0.600 0.400 0.180 1</emissive>
+          </material>
+        </visual>
+        <visual name="v60">
+          <pose>-1.88 -0.3 1.1415 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.018699999999999998</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v61">
+          <pose>-1.88 0.2 0.868 0 0 0.08</pose>
+          <geometry>
+            <box>
+              <size>0.22 0.3 0.035</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v62">
+          <pose>-1.88 0.2 0.901 0 0 -0.1</pose>
+          <geometry>
+            <box>
+              <size>0.2 0.26 0.03</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v63">
+          <pose>-1.88 0.42 0.93 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.055</radius>
+              <length>0.16</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.740 0.440 0.330 1</ambient>
+            <diffuse>0.740 0.440 0.330 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v64">
+          <pose>-1.91 0.43 1.03 0 0.25 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.28</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v65">
+          <pose>-1.8599999999999999 0.39999999999999997 1.03 0 -0.2 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.28</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v66">
+          <pose>-1.8399999999999999 0.44999999999999996 1.03 0 0.15 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.28</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v67">
+          <pose>-1.89 0.38 1.03 0 -0.1 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.28</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v68">
+          <pose>-1.92 0.42 1.15 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.035</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.930 0.850 0.700 1</ambient>
+            <diffuse>0.930 0.850 0.700 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v69">
+          <pose>-1.84 0.42 1.12 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.03</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v70">
+          <pose>0.0 -1.85 0.754 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.38 0.82 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v71">
+          <pose>-0.36 -1.63 0.761 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.105</radius>
+              <length>0.012</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v72">
+          <pose>-0.36 -1.63 0.769 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v73">
+          <pose>0.36 -1.63 0.761 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.105</radius>
+              <length>0.012</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v74">
+          <pose>0.36 -1.63 0.769 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v75">
+          <pose>-0.36 -2.07 0.761 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.105</radius>
+              <length>0.012</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v76">
+          <pose>-0.36 -2.07 0.769 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v77">
+          <pose>0.36 -2.07 0.761 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.105</radius>
+              <length>0.012</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v78">
+          <pose>0.36 -2.07 0.769 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v79">
+          <pose>0.0 -1.85 0.845 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.055</radius>
+              <length>0.19</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.740 0.440 0.330 1</ambient>
+            <diffuse>0.740 0.440 0.330 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v80">
+          <pose>-0.025 -1.84 1.04 0 0.3 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009</radius>
+              <length>0.3</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v81">
+          <pose>0.02 -1.865 1.04 0 -0.22 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009</radius>
+              <length>0.3</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v82">
+          <pose>0.03 -1.82 1.04 0 0.12 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009</radius>
+              <length>0.3</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v83">
+          <pose>-0.01 -1.8800000000000001 1.04 0 -0.15 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009</radius>
+              <length>0.3</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v84">
+          <pose>0.03 -1.84 1.18 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.035</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.930 0.850 0.700 1</ambient>
+            <diffuse>0.930 0.850 0.700 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v85">
+          <pose>-0.04 -1.86 1.15 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.03</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v86">
+          <pose>0.0 -1.82 1.12 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.028</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v87">
+          <pose>-0.1 -3.655 0.88 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>2.36 0.6 0.05</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.900 0.850 0.780 1</ambient>
+            <diffuse>0.900 0.850 0.780 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v88">
+          <pose>-0.9625 -3.377 0.48 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.5 0.016 0.72</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.890 0.830 0.740 1</ambient>
+            <diffuse>0.890 0.830 0.740 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v89">
+          <pose>-0.7925 -3.36 0.74 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.02</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v90">
+          <pose>-0.3875 -3.377 0.48 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.5 0.016 0.72</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.890 0.830 0.740 1</ambient>
+            <diffuse>0.890 0.830 0.740 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v91">
+          <pose>-0.2175 -3.36 0.74 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.02</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v92">
+          <pose>0.1875 -3.377 0.48 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.5 0.016 0.72</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.890 0.830 0.740 1</ambient>
+            <diffuse>0.890 0.830 0.740 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v93">
+          <pose>0.35750000000000004 -3.36 0.74 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.02</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v94">
+          <pose>0.7625 -3.377 0.48 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.5 0.016 0.72</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.890 0.830 0.740 1</ambient>
+            <diffuse>0.890 0.830 0.740 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v95">
+          <pose>0.9325 -3.36 0.74 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.02</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v96">
+          <pose>-0.55 -3.63 0.906 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.5 0.34 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.900 0.850 0.780 1</ambient>
+            <diffuse>0.900 0.850 0.780 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v97">
+          <pose>-0.55 -3.63 0.912 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.4 0.25 0.01</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.620 0.560 0.500 1</ambient>
+            <diffuse>0.620 0.560 0.500 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v98">
+          <pose>-0.57 -3.8 0.972 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.015</radius>
+              <length>0.13</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v99">
+          <pose>-0.51 -3.76 1.03 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.14 0.03 0.03</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v100">
+          <pose>0.45 -3.64 0.911 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.52 0.36 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v101">
+          <pose>0.33 -3.73 0.921 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.230 0.200 0.180 1</ambient>
+            <diffuse>0.230 0.200 0.180 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v102">
+          <pose>0.33 -3.5500000000000003 0.921 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.230 0.200 0.180 1</ambient>
+            <diffuse>0.230 0.200 0.180 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v103">
+          <pose>0.5700000000000001 -3.73 0.921 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.230 0.200 0.180 1</ambient>
+            <diffuse>0.230 0.200 0.180 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v104">
+          <pose>0.5700000000000001 -3.5500000000000003 0.921 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.068</radius>
+              <length>0.006</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.230 0.200 0.180 1</ambient>
+            <diffuse>0.230 0.200 0.180 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v105">
+          <pose>0.33 -3.72 0.977 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.075</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.740 0.470 0.320 1</ambient>
+            <diffuse>0.740 0.470 0.320 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v106">
+          <pose>0.33 -3.72 1.045 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.022</radius>
+              <length>0.035</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v107">
+          <pose>0.26 -3.72 0.99 0 0 0.5</pose>
+          <geometry>
+            <box>
+              <size>0.11 0.025 0.025</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.740 0.470 0.320 1</ambient>
+            <diffuse>0.740 0.470 0.320 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v108">
+          <pose>-1.05 -3.79 0.9650000000000001 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.055</radius>
+              <length>0.12</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v109">
+          <pose>-1.05 -3.79 1.037 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.018</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v110">
+          <pose>-0.91 -3.79 0.98 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.055</radius>
+              <length>0.15</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.740 0.440 0.330 1</ambient>
+            <diffuse>0.740 0.440 0.330 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v111">
+          <pose>-0.91 -3.79 1.067 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.018</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v112">
+          <pose>-0.77 -3.79 0.9550000000000001 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.05</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v113">
+          <pose>-0.77 -3.79 1.0170000000000001 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.018</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v114">
+          <pose>-0.22 -3.6 0.916 0 0 0.12</pose>
+          <geometry>
+            <box>
+              <size>0.3 0.2 0.022</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.320 0.230 0.170 1</ambient>
+            <diffuse>0.320 0.230 0.170 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v115">
+          <pose>1.62 0.85 0.16 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.15</radius>
+              <length>0.32</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.740 0.440 0.330 1</ambient>
+            <diffuse>0.740 0.440 0.330 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v116">
+          <pose>1.62 0.85 0.325 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.13</radius>
+              <length>0.02</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.370 0.280 0.210 1</ambient>
+            <diffuse>0.370 0.280 0.210 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v117">
+          <pose>1.5850000000000002 0.865 0.55 0 0.22 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v118">
+          <pose>1.6400000000000001 0.82 0.55 0 -0.18 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v119">
+          <pose>1.6600000000000001 0.885 0.55 0 0.12 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v120">
+          <pose>1.61 0.9 0.55 0 -0.3 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v121">
+          <pose>1.6300000000000001 0.84 0.55 0 0.05 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v122">
+          <pose>1.6500000000000001 0.7999999999999999 0.55 0 0.32 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.01</radius>
+              <length>0.42</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v123">
+          <pose>1.5150000000000001 0.9 0.82 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.055</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.930 0.850 0.700 1</ambient>
+            <diffuse>0.930 0.850 0.700 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v124">
+          <pose>1.675 0.76 0.8 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.05</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v125">
+          <pose>1.7200000000000002 0.94 0.77 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.048</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.930 0.850 0.700 1</ambient>
+            <diffuse>0.930 0.850 0.700 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v126">
+          <pose>1.58 0.96 0.75 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.045</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.840 0.710 0.490 1</ambient>
+            <diffuse>0.840 0.710 0.490 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v127">
+          <pose>1.7000000000000002 0.71 0.78 0 0 0</pose>
+          <geometry>
+            <sphere>
+              <radius>0.045</radius>
+            </sphere>
+          </geometry>
+          <material>
+            <ambient>0.930 0.850 0.700 1</ambient>
+            <diffuse>0.930 0.850 0.700 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v128">
+          <pose>-4.62 -2.18 0.754 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.42 0.64 0.008</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v129">
+          <pose>-4.62 -2.32 0.766 0 0 0.06</pose>
+          <geometry>
+            <box>
+              <size>0.25 0.33 0.02</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v130">
+          <pose>-4.76 -1.6 0.763 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.065</radius>
+              <length>0.025</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v131">
+          <pose>-4.76 -1.6 0.87 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012</radius>
+              <length>0.2</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v132">
+          <pose>-4.72 -1.6 1.0 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.085</radius>
+              <length>0.11</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>1.000 0.870 0.660 1</ambient>
+            <diffuse>1.000 0.870 0.660 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+            <emissive>0.600 0.400 0.180 1</emissive>
+          </material>
+        </visual>
+        <visual name="v133">
+          <pose>-4.6 -1.88 0.772 0 0 0.12</pose>
+          <geometry>
+            <box>
+              <size>0.22 0.3 0.035</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.720 0.650 0.570 1</ambient>
+            <diffuse>0.720 0.650 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v134">
+          <pose>-4.6 -1.87 0.805 0 0 -0.08</pose>
+          <geometry>
+            <box>
+              <size>0.2 0.27 0.032</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v135">
+          <pose>-4.6 -1.87 0.835 0 0 0.05</pose>
+          <geometry>
+            <box>
+              <size>0.18 0.24 0.028</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v136">
+          <pose>-4.82 -2.66 0.805 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.038</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v137">
+          <pose>-4.83 -2.66 0.86 0.1 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.01 0.16</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v138">
+          <pose>-4.808000000000001 -2.652 0.86 0.1 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.01 0.16</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v139">
+          <pose>-4.82 -2.672 0.86 0.1 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.01 0.01 0.16</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v140">
+          <pose>-4.48 -2.72 0.76 0 0 -0.15</pose>
+          <geometry>
+            <box>
+              <size>0.2 0.26 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v141">
+          <pose>-4.47 -2.1 0.798 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.042</radius>
+              <length>0.085</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.950 0.910 0.850 1</ambient>
+            <diffuse>0.950 0.910 0.850 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v142">
+          <pose>2.96 -3.63 0.765 0 0 -0.05</pose>
+          <geometry>
+            <box>
+              <size>0.3 0.22 0.02</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.300 0.260 0.230 1</ambient>
+            <diffuse>0.300 0.260 0.230 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v143">
+          <pose>2.56 -3.6 0.76 0 0 0.1</pose>
+          <geometry>
+            <box>
+              <size>0.22 0.28 0.012</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.950 0.900 0.830 1</ambient>
+            <diffuse>0.950 0.900 0.830 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v144">
+          <pose>2.42 -3.72 0.771 0 0 0.15</pose>
+          <geometry>
+            <box>
+              <size>0.2 0.26 0.032</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.720 0.650 0.570 1</ambient>
+            <diffuse>0.720 0.650 0.570 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v145">
+          <pose>2.42 -3.72 0.8 0 0 -0.05</pose>
+          <geometry>
+            <box>
+              <size>0.18 0.24 0.028</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.790 0.620 0.390 1</ambient>
+            <diffuse>0.790 0.620 0.390 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v146">
+          <pose>2.62 -3.76 0.792 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.04</radius>
+              <length>0.075</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.650 0.390 0.290 1</ambient>
+            <diffuse>0.650 0.390 0.290 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v147">
+          <pose>3.18 -3.74 0.762 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.06</radius>
+              <length>0.025</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v148">
+          <pose>3.18 -3.74 0.855 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012</radius>
+              <length>0.18</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.800 0.640 0.370 1</ambient>
+            <diffuse>0.800 0.640 0.370 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+          </material>
+        </visual>
+        <visual name="v149">
+          <pose>3.18 -3.7 0.975 0 0 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.08</radius>
+              <length>0.1</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>1.000 0.870 0.660 1</ambient>
+            <diffuse>1.000 0.870 0.660 1</diffuse>
+            <specular>0.040 0.040 0.040 1</specular>
+            <emissive>0.600 0.400 0.180 1</emissive>
+          </material>
+        </visual>
+      </link>
+    </model>
   </world>
 </sdf>
